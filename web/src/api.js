@@ -1,4 +1,4 @@
-const API = import.meta.env.VITE_API_URL || (window.location.hostname.endsWith('vercel.app') ? 'https://skill-connect-hub.onrender.com/api' : 'http://localhost:5000/api');
+const API = import.meta.env.VITE_API_URL || (window.location.hostname.endsWith('vercel.app') ? 'https://skill-connect-labs.onrender.com/api' : 'http://localhost:5000/api');
 
 export function authHeaders() {
   return {
@@ -28,7 +28,7 @@ export async function request(path, options = {}) {
     return data;
   } catch (error) {
     if (error.name === 'AbortError') throw new Error('The connection is taking too long. Check your network and try again.');
-    if (error instanceof TypeError) throw new Error('Could not reach SkillConnect-HUB. Check your internet connection and try again.');
+    if (error instanceof TypeError) throw new Error('Could not reach SkillConnect-LABS. Check your internet connection and try again.');
     throw error;
   } finally {
     clearTimeout(timeout);

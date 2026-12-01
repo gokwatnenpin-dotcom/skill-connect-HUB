@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { request, uploadFile } from '../api.js';
+import { AREAS_BY_STATE, NIGERIAN_STATES } from '../../../data/nigeriaLocations.js';
 
 export default function Dashboard({ user, onLogout, onProfileUpdated }) {
   const [profile, setProfile] = useState({});
+  const [locationState, setLocationState] = useState('');
+  const [locationArea, setLocationArea] = useState('');
   const [products, setProducts] = useState([]);
   const [notice, setNotice] = useState('');
   const [editing, setEditing] = useState(null);
@@ -12,6 +15,8 @@ export default function Dashboard({ user, onLogout, onProfileUpdated }) {
   function load() {
     request('/me').then((data) => {
       setProfile({ ...data.user, ...(data.artisan || {}) });
+      setLocationState(data.artisan?.state || '');
+      setLocationArea(data.artisan?.area || '');
       if (data.artisan) request(`/artisans/${data.artisan.id}`).then((artisan) => setProducts(artisan.products));
     });
   }
@@ -76,7 +81,8 @@ export default function Dashboard({ user, onLogout, onProfileUpdated }) {
         <h2>Profile</h2>
         <label>Name<input name="name" defaultValue={profile.name || ''} minLength="2" maxLength="120" required /></label>
         <label>Skill<input name="skill" defaultValue={profile.skill || ''} minLength="2" maxLength="80" required /></label>
-        <label>Area<input name="area" defaultValue={profile.area || ''} minLength="2" maxLength="120" required /></label>
+        <label>State<select name="state" value={locationState} onChange={(event) => { setLocationState(event.target.value); setLocationArea(''); }} required><option value="">Select state</option>{NIGERIAN_STATES.map((state) => <option key={state} value={state}>{state === 'Federal Capital Territory' ? 'FCT (Abuja)' : state}</option>)}</select></label>
+        <label>Area / LGA<select name="area" value={locationArea} onChange={(event) => setLocationArea(event.target.value)} disabled={!locationState} required><option value="">{locationState ? 'Select area / LGA' : 'Choose a state first'}</option>{(AREAS_BY_STATE[locationState] || []).map((area) => <option key={area} value={area}>{area}</option>)}</select></label>
         <label>Short bio<textarea name="bio" defaultValue={profile.bio || ''} maxLength="1000" /></label>
         <label>Profile photo<input name="imageFile" type="file" accept="image/*" /></label>
         <label>Starting price<input name="startingPrice" type="number" min="0.01" max="100000000" step="0.01" defaultValue={profile.starting_price || ''} /></label>

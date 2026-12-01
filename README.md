@@ -1,6 +1,6 @@
-# SkillConnect-HUB
+# SkillConnect-LABS
 
-SkillConnect-HUB is a direct-message marketplace for customers and artisans. There are no bookings: customers find an artisan or product, open one conversation, and agree on the details in the DM.
+SkillConnect-LABS is a direct-message marketplace for customers and artisans. There are no bookings: customers find an artisan or product, open one conversation, and agree on the details in the DM.
 
 ## Setup
 
@@ -9,7 +9,7 @@ Requirements: Node.js 18+ and PostgreSQL.
 1. Create the PostgreSQL database:
 
 ```bash
-createdb skillconnect_hub
+createdb skillconnect_labs
 ```
 
 2. Create the separate local environment files:
@@ -22,7 +22,7 @@ cp web/.env.example web/.env
 Edit `server/.env` for backend secrets and database settings. Edit `web/.env` only for the frontend API address. The default database URL is:
 
 ```text
-postgresql://postgres:postgres@localhost:5432/skillconnect_hub
+postgresql://postgres:postgres@localhost:5432/skillconnect_labs
 ```
 
 Add Paystack test credentials to `server/.env` before testing payments:
@@ -68,7 +68,7 @@ The frontend is at `http://localhost:5173` and the backend is at `http://localho
 
 - Customer and artisan signup/login with hashed passwords and login tokens.
 - Email/password signup sends a one-time Brevo verification link; unverified accounts cannot log in. Google accounts are verified by Supabase Auth.
-- Optional Google sign-in through Supabase Auth, exchanged for a SkillConnect-HUB session.
+- Optional Google sign-in through Supabase Auth, exchanged for a SkillConnect-LABS session.
 - Empty database on first setup: no seeded artisans, products, or sample cards.
 - Artisan profile creation/editing and product add/edit/delete.
 - Public skill/area search, artisan profile pages, product pages, and product lists.
@@ -94,7 +94,7 @@ Photos are uploaded directly through the backend to Cloudinary. Public profile, 
 
 ### Render
 
-Push this repository to GitHub, create a Render Blueprint from `render.yaml`, or create the PostgreSQL database and web service manually. The service uses `npm install && npm install --prefix web && npm run build` and starts with `npm start`. The Render database created by the Blueprint is named `skillconnect_hub`; run `npm run db:setup` once against its `DATABASE_URL`.
+Push this repository to GitHub, create a Render Blueprint from `render.yaml`, or create the PostgreSQL database and web service manually. The service uses `npm install && npm install --prefix web && npm run build` and starts with `npm start`. The Render database created by the Blueprint is named `skillconnect_labs`; run `npm run db:setup` once against its `DATABASE_URL`.
 
 Set these values in the Render web service: `CLIENT_URL` (the exact Vercel URL), Paystack test keys (`PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET`, `PAYSTACK_CALLBACK_URL`), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and a long random `VERIFICATION_ENCRYPTION_KEY`. `NODE_ENV=production` is set by `render.yaml`; the backend uses Render's `PORT` and PostgreSQL SSL in production.
 
@@ -104,7 +104,7 @@ Create a Vercel project with the repository root directory set to `web`. Use bui
 
 ### Google sign-in
 
-Create a Supabase project, enable Google under Authentication → Providers, and add the Vercel URL under Authentication → URL Configuration. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` on Render, and `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` on Vercel. The first Google sign-in asks whether the new account is a customer or artisan. Supabase verifies the Google identity, and the backend exchanges the Supabase access token for a SkillConnect-HUB session. The Supabase email settings are separate from SkillConnect-HUB reminder email; Brevo remains optional for reminders.
+Create a Supabase project, enable Google under Authentication → Providers, and add the Vercel URL under Authentication → URL Configuration. Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` on Render, and `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` on Vercel. The first Google sign-in asks whether the new account is a customer or artisan. Supabase verifies the Google identity, and the backend exchanges the Supabase access token for a SkillConnect-LABS session. The Supabase email settings are separate from SkillConnect-LABS reminder email; Brevo remains optional for reminders.
 
 ### Paystack webhook
 

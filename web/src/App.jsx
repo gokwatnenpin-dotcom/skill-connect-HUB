@@ -22,7 +22,7 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
   const [googleSetup, setGoogleSetup] = useState(null);
-  const [cookieNotice, setCookieNotice] = useState(() => !document.cookie.split('; ').some((item) => item.startsWith('sch_cookie_notice=')));
+  const [cookieNotice, setCookieNotice] = useState(() => !document.cookie.split('; ').some((item) => item.startsWith('sch_cookie_notice=') || item.startsWith('scl_cookie_notice=')));
 
   useEffect(() => {
     const onHashChange = () => setRoute(window.location.hash.slice(1) || 'home');
@@ -114,7 +114,7 @@ export default function App() {
         />
       )}
       {googleSetup && <GoogleSetup identity={googleSetup.identity} accessToken={googleSetup.accessToken} onComplete={(nextUser) => { setUser(nextUser); setGoogleSetup(null); }} />}
-      {cookieNotice && <aside className="cookie-notice" aria-label="Cookie notice"><p><strong>Cookie notice</strong><br />We use an essential cookie to remember that you have seen this notice. SkillConnect-HUB does not use advertising cookies. See the <a href="#terms">Terms and Conditions</a>.</p><button className="primary small" onClick={() => { document.cookie = `sch_cookie_notice=seen; Max-Age=31536000; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`; setCookieNotice(false); }}>Got it</button></aside>}
+      {cookieNotice && <aside className="cookie-notice" aria-label="Cookie notice"><p><strong>Cookie notice</strong><br />We use an essential cookie to remember that you have seen this notice. SkillConnect-LABS does not use advertising cookies. See the <a href="#terms">Terms and Conditions</a>.</p><button className="primary small" onClick={() => { document.cookie = `scl_cookie_notice=seen; Max-Age=31536000; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`; setCookieNotice(false); }}>Got it</button></aside>}
     </>
   );
 }

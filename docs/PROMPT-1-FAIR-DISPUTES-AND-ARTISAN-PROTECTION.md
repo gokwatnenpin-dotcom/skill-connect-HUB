@@ -1,6 +1,6 @@
 # Prompt 1 (Updated): Fair Disputes and Artisan Protection
 
-Continue SkillConnect-HUB. Do not add loans, booking, or any completion code. Make refunds and disputes fair to artisans and customers, using evidence. Do not add anything I did not ask for.
+Continue SkillConnect-LABS. Do not add loans, booking, or any completion code. Make refunds and disputes fair to artisans and customers, using evidence. Do not add anything I did not ask for.
 
 ## 1. Confirming an Order (Keep It Simple)
 

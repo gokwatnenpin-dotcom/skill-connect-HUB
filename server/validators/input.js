@@ -70,9 +70,9 @@ export function validateSignup({ name, email, password, role = 'customer' }) {
   return validateName(name) || validateEmail(email) || validatePassword(password) || (!['customer', 'artisan'].includes(role) ? 'Choose a valid account type.' : null);
 }
 
-export function validateProfile({ name, skill, area, bio, startingPrice, imageUrl }) {
+export function validateProfile({ name, skill, state, area, bio, startingPrice, imageUrl }) {
   const price = startingPrice === '' || startingPrice == null ? null : parseMoneyNaira(startingPrice, { label: 'Starting price' });
-  return validateName(name) || validateText(skill, 'Skill', { required: true, min: 2, max: 80, multiline: false }) || validateText(area, 'Area', { required: true, min: 2, max: 120, multiline: false }) || validateText(bio, 'Bio', { max: 1000 }) || (price?.error || null) || validateImageUrl(imageUrl);
+  return validateName(name) || validateText(skill, 'Skill', { required: true, min: 2, max: 80, multiline: false }) || (!isValidLocation(state, area) ? 'Choose a valid Nigerian state and area / LGA.' : null) || validateText(bio, 'Bio', { max: 1000 }) || (price?.error || null) || validateImageUrl(imageUrl);
 }
 
 export function validateProduct({ name, description, price, imageUrl }) {
@@ -102,3 +102,4 @@ export function validateVerification({ idType, idNumber, idPhotoAssetId, selfieA
   if (!/^[\w:/.-]{1,255}$/.test(stringValue(idPhotoAssetId)) || !/^[\w:/.-]{1,255}$/.test(stringValue(selfieAssetId))) return 'Upload a valid ID photo and selfie.';
   return null;
 }
+import { isValidLocation } from '../../data/nigeriaLocations.js';

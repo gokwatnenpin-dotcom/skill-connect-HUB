@@ -84,7 +84,7 @@ export default function Chat({ id, conversation, user }) {
       {quickRepliesOpen && <div className="quick-replies"><span>Quick replies</span>{['I am available', 'Please send a photo', 'What is your location?'].map((reply) => <button type="button" key={reply} onClick={() => useQuickReply(reply)}>{reply}</button>)}</div>}
       {imageFile && <div className="attached-file">Photo ready: {imageFile.name}<button type="button" onClick={() => setImageFile(null)}>Remove</button></div>}
       <div className="messages">
-        {!messages.length && <div className="chat-empty"><strong>Start the conversation</strong><span>Agree on the details here, then use a payment request to pay safely in SkillConnect-HUB.</span></div>}
+        {!messages.length && <div className="chat-empty"><strong>Start the conversation</strong><span>Agree on the details here, then use a payment request to pay safely in SkillConnect-LABS.</span></div>}
         {messages.map((message) => message.type === 'payment_request' ? (
           <PaymentCard key={message.id} message={message} user={user} onReview={() => setReviewOrder(message.orderId)} />
         ) : (

@@ -62,7 +62,7 @@ export default function AuthModal({ onClose, onLogin }) {
     <div className="backdrop">
       <div className="modal">
         <button className="close" onClick={onClose}>×</button>
-        <p className="eyebrow">SkillConnectHUB</p>
+        <p className="eyebrow">SkillConnectLABS</p>
         <h2>{signup ? 'Create your account' : 'Welcome back'}</h2>
 
         {verificationSent && <p className="verification-notice">We sent a verification link to <strong>{verificationEmail}</strong>. Open it to verify your email, then log in. The link expires in 24 hours.</p>}

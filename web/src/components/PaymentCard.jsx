@@ -72,7 +72,7 @@ export default function PaymentCard({ message, user, onReview }) {
       <strong>{message.orderDescription}</strong>
       <h3>{naira(message.amount)}</h3>
       {(Number(message.depositPercent) > 0 || Number(message.freeChanges) > 0) && <p className="muted">Materials deposit: {message.depositPercent || 0}% · Free changes: {message.freeChanges || 0}. {message.cancellationPolicy}</p>}
-      <p className="muted">Platform protection fee included. Pay only inside SkillConnectHUB to be protected. <a href="#rules">Read the rules</a></p>
+      <p className="muted">Platform protection fee included. Pay only inside SkillConnectLABS to be protected. <a href="#rules">Read the rules</a></p>
       <span className={`status status-${message.orderStatus}`}>{message.orderStatus}</span>
 
       {message.orderStatus === 'paid' && <p className="success">Payment secured.</p>}

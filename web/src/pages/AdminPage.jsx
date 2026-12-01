@@ -34,7 +34,7 @@ export default function AdminPage({ user }) {
 
   return <main className="container content admin-page">
     <p className="eyebrow">Administration</p>
-    <h1>SkillConnectHUB admin</h1>
+    <h1>SkillConnectLABS admin</h1>
     <div className="admin-tabs">{tabs.map((item) => <button className={tab === item ? 'primary' : 'link'} key={item} onClick={() => { setTab(item); setData(null); }}>{item}</button>)}</div>
     {error && <p className="error">{error}</p>}
     {!data && !error && <p>Loading...</p>}

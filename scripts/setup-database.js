@@ -4,7 +4,7 @@ import { runMigrations } from '../server/migrations/index.js';
 
 try {
   await runMigrations();
-  console.log('SkillConnect-HUB database schema is ready.');
+  console.log('SkillConnect-LABS database schema is ready.');
 } catch (error) {
   console.error(`Database setup failed: ${error.message}`);
   process.exitCode = 1;
