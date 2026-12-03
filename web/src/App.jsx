@@ -35,7 +35,10 @@ export default function App() {
       } catch { localStorage.removeItem('user'); }
       request('/me')
         .then((data) => { setUser(data.user); localStorage.user = JSON.stringify(data.user); setProfileImage(data.artisan?.image_url || ''); })
-        .catch(() => { localStorage.removeItem('token'); localStorage.removeItem('user'); setUser(null); })
+        .catch((error) => {
+          if (error.code !== 'SESSION_EXPIRED' && error.status !== 401) { localStorage.removeItem('token'); localStorage.removeItem('user'); }
+          setUser(null);
+        })
         .finally(() => setAuthLoading(false));
     } else if (supabase) {
       setAuthLoading(true);

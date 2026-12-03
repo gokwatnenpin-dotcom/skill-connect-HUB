@@ -81,7 +81,7 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
       if (!user.email_verified) return res.status(403).json({ message: 'Verify your email before logging in. Check your inbox or request a new verification link.', code: 'EMAIL_NOT_VERIFIED' });
       if (user.suspended) return suspendedResponse(res, user);
       const session = newToken();
-      await pool.query("INSERT INTO sessions (user_id, token, expires_at) VALUES ($1, $2, NOW() + INTERVAL '30 days')", [user.id, session]);
+      await pool.query("INSERT INTO sessions (user_id, token, expires_at) VALUES ($1, $2, NOW() + INTERVAL '90 days')", [user.id, session]);
       res.json({ token: session, user: publicUser(user) });
     } catch (error) {
       res.status(500).json({ message: databaseMessage(error) });
@@ -92,21 +92,22 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
     try {
       const { accessToken, role } = req.body;
       if (!accessToken || (role !== undefined && !['customer', 'artisan'].includes(role))) return res.status(400).json({ message: 'Supabase session is required.' });
-      if (role !== undefined && req.body.acceptedTerms !== true) return res.status(400).json({ message: 'You must accept the Terms and Conditions to register.' });
       const identity = await getSupabaseUser(accessToken);
       if (!identity?.id || !identity.email) return res.status(401).json({ message: 'Supabase sign-in could not be verified.' });
       let result = await pool.query('SELECT * FROM users WHERE google_sub = $1 OR email = LOWER($2) LIMIT 1', [identity.id, identity.email]);
       let user = result.rows[0];
-      if (!user && !role) return res.json({ setupRequired: true, identity: { email: identity.email, name: identity.user_metadata?.full_name || identity.email.split('@')[0] } });
       if (!user) {
+        if (!role) return res.json({ setupRequired: true, identity: { email: identity.email, name: identity.user_metadata?.full_name || identity.email.split('@')[0] } });
         const { salt, hash } = hashPassword(newToken());
         user = (await pool.query('INSERT INTO users (name, email, password_hash, password_salt, role, google_sub, email_verified, phone_verified, accepted_terms, accepted_terms_at, accepted_terms_version) VALUES ($1, LOWER($2), $3, $4, $5, $6, TRUE, TRUE, TRUE, NOW(), $7) RETURNING *', [identity.user_metadata?.full_name || identity.email.split('@')[0], identity.email, hash, salt, role, identity.id, '2026-11-24'])).rows[0];
       } else if (!user.google_sub) {
         user = (await pool.query('UPDATE users SET google_sub = $1, email_verified = TRUE WHERE id = $2 RETURNING *', [identity.id, user.id])).rows[0];
+      } else if (!user.role && role) {
+        user = (await pool.query('UPDATE users SET role = $1 WHERE id = $2 RETURNING *', [role, user.id])).rows[0];
       }
       if (user.suspended) return suspendedResponse(res, user);
       const session = newToken();
-      await pool.query("INSERT INTO sessions (user_id, token, expires_at) VALUES ($1, $2, NOW() + INTERVAL '30 days')", [user.id, session]);
+      await pool.query("INSERT INTO sessions (user_id, token, expires_at) VALUES ($1, $2, NOW() + INTERVAL '90 days')", [user.id, session]);
       res.json({ token: session, user: publicUser(user) });
     } catch {
       res.status(401).json({ message: 'Google sign-in could not be verified.' });
