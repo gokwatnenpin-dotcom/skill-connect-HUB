@@ -77,6 +77,32 @@ export default function AuthModal({ onClose, onLogin }) {
     }
   }
 
+  // Style element for pills
+  const pillStyle = {
+    display: 'inline-block',
+    width: '120px',
+    height: '40px',
+    margin: '0 5px',
+    borderRadius: '4px',
+    textAlign: 'center',
+    lineHeight: '40px',
+    cursor: 'pointer',
+    transition: 'background-color 0.3s',
+    fontSize: '14px',
+    fontWeight: '500',
+    color: '#fff'
+  };
+
+  const activePillStyle = {
+    ...pillStyle,
+    backgroundColor: '#1F5C46'
+  };
+
+  const inactivePillStyle = {
+    ...pillStyle,
+    backgroundColor: '#E4DFD3'
+  };
+
   return (
     <div className="backdrop">
       <div className="modal">
@@ -91,11 +117,11 @@ export default function AuthModal({ onClose, onLogin }) {
   <button className="primary full" onClick={() => verifyOTP()}>Verify OTP</button>
 </>}
 
-        <div className="pills-bar">
-          <div className={role === 'customer' ? 'pill active' : 'pill'} onClick={() => setRole('customer')}>
+        <div className="pills-container" style={{ textAlign: 'center' }}>
+          <div className="pill" style={role === 'customer' ? activePillStyle : inactivePillStyle} onClick={() => setRole('customer')}>
             <span>User</span>
           </div>
-          <div className={role === 'artisan' ? 'pill active' : 'pill'} onClick={() => setRole('artisan')}>
+          <div className="pill" style={role === 'artisan' ? activePillStyle : inactivePillStyle} onClick={() => setRole('artisan')}>
             <span>Artisan</span>
           </div>
         </div>
