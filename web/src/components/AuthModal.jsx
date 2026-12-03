@@ -11,8 +11,7 @@ export default function AuthModal({ onClose, onLogin }) {
   const [showPassword, setShowPassword] = useState(false);
   const [suspended, setSuspended] = useState(false);
   const [otpRequired, setOtpRequired] = useState(false);
-  const [role, setRole] = useState('customer');
-  const [userType, setUserType] = useState('customer');
+  const [userType, setUserType] = useState('user');
 
   async function submit(event) {
     event.preventDefault();
@@ -26,7 +25,7 @@ export default function AuthModal({ onClose, onLogin }) {
           name: form.get('name'),
           email: form.get('email'),
           password: form.get('password'),
-          ...(signup ? { role } : {}),
+          ...(signup ? { role: userType } : {}),
           acceptedTerms: form.get('acceptedTerms') === 'on',
         }),
       });
@@ -98,36 +97,40 @@ export default function AuthModal({ onClose, onLogin }) {
   <button className="primary full" onClick={() => verifyOTP()}>Verify OTP</button>
 </>}
 
-        <div className="auth-selections">
-          <div className={userType === 'customer' ? 'auth-tab active' : 'auth-tab'} onClick={() => setUserType('customer')}>
-            <span>Customer</span>
-            <button type="button" className="google-button-small" onClick={() => continueWithGoogle('customer')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.35 12.27c0-.72-.06-1.26-.2-1.82H12v3.45h5.37a4.58 4.58 0 0 1-1.99 3.01v2.5h3.22c1.88-1.73 2.75-4.28 2.75-7.14Z"/><path fill="currentColor" d="M12 21.75c2.7 0 4.97-.9 6.63-2.44l-3.22-2.5c-.9.6-2.04.96-3.41.96-2.62 0-4.84-1.77-5.64-4.15H3.03v2.58A10 10 0 0 0 12 21.75Z"/><path fill="currentColor" d="M6.36 13.62a6 6 0 0 1 0-3.24V7.8H3.03a10 10 0 0 0 0 8.4l3.33-2.58Z"/><path fill="currentColor" d="M12 6.23c1.47 0 2.79.5 3.83 1.49l2.87-2.87C16.96 3.23 14.7 2.25 12 2.25a10 10 0 0 0-8.97 5.55l3.33 2.58C7.16 8 9.38 6.23 12 6.23Z"/></svg>
-              Continue with Google
-            </button>
+        <div className="auth-tabs">
+          <div className={userType === 'user' ? 'auth-tab active' : 'auth-tab'} onClick={() => setUserType('user')}>
+            <span>User</span>
           </div>
-          <div className={userType === 'artisan' ? 'auth-tab active' : 'auth-tab'} onClick={() => setUserType('artisan')}>
-            <span>Artisan</span>
-            <button type="button" className="google-button-small" onClick={() => continueWithGoogle('artisan')}>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M21.35 12.27c0-.72-.06-1.26-.2-1.82H12v3.45h5.37a4.58 4.58 0 0 1-1.99 3.01v2.5h3.22c1.88-1.73 2.75-4.28 2.75-7.14Z"/><path fill="currentColor" d="M12 21.75c2.7 0 4.97-.9 6.63-2.44l-3.22-2.5c-.9.6-2.04.96-3.41.96-2.62 0-4.84-1.77-5.64-4.15H3.03v2.58A10 10 0 0 0 12 21.75Z"/><path fill="currentColor" d="M6.36 13.62a6 6 0 0 1 0-3.24V7.8H3.03a10 10 0 0 0 0 8.4l3.33-2.58Z"/><path fill="currentColor" d="M12 6.23c1.47 0 2.79.5 3.83 1.49l2.87-2.87C16.96 3.23 14.7 2.25 12 2.25a10 10 0 0 0-8.97 5.55l3.33 2.58C7.16 8 9.38 6.23 12 6.23Z"/></svg>
-              Continue with Google
-            </button>
+          <div className={userType === 'admin' ? 'auth-tab active' : 'auth-tab'} onClick={() => setUserType('admin')}>
+            <span>Admin</span>
           </div>
         </div>
 
-        {signup && !verificationSent && <div className="role-selection">
-          <p className="role-label">I'm signing up as a</p>
-          <label className="role-radio"><input type="radio" name="role" value="customer" checked={role === 'customer'} onClick={() => setRole('customer')} /> Customer</label>
-          <label className="role-radio"><input type="radio" name="role" value="artisan" checked={role === 'artisan'} onClick={() => setRole('artisan')} /> Artisan</label>
-        </div>}
+        {userType === 'user' && (
+          <div className="auth-content user-content">
+            {signup && !verificationSent && <div className="role-selection">
+              <p className="role-label">I'm signing up as a</p>
+              <label className="role-radio"><input type="radio" name="role" value="customer" checked={role === 'customer'} onClick={() => setRole('customer')} /> Customer</label>
+              <label className="role-radio"><input type="radio" name="role" value="artisan" checked={role === 'artisan'} onClick={() => setRole('artisan')} /> Artisan</label>
+            </div>}
 
-        <form className="form" onSubmit={submit}>
-          {signup && <label>Name<input name="name" required minLength="2" maxLength="120" pattern="[A-Za-zÀ-ÖØ-öø-ÿ .'-]+" title="Use 2 to 120 letters, spaces, apostrophes, periods, or hyphens." autoComplete="name" /></label>}
-          <label>Email<input name="email" type="email" required maxLength="254" autoComplete="email" /></label>
-          <label>Password<span className="password-control"><input name="password" type={showPassword ? 'text' : 'password'} minLength="8" maxLength="128" pattern={signup ? '(?=.*[A-Za-z])(?=.*[0-9]).{8,128}' : undefined} title="Use 8 to 128 characters with at least one letter and one number." required autoComplete={signup ? 'new-password' : 'current-password'} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Hide' : 'Show'}</button></span></label>
-          {signup && <label className="terms-accept"><input name="acceptedTerms" type="checkbox" required onClick={(e) => e.stopPropagation()} /> <span>I have read and agree to the <a href="#terms" rel="noreferrer">Terms and Conditions</a>.</span></label>}
-          <button className="primary full">{signup ? 'Create account' : 'Log in'}</button>
-        </form>
+            <form className="form" onSubmit={submit}>
+              {signup && <label>Name<input name="name" required minLength="2" maxLength="120" pattern="[A-Za-zÀ-ÖØ-öø-ÿ .'-]+" title="Use 2 to 120 letters, spaces, apostrophes, periods, or hyphens." autoComplete="name" /></label>}
+              <label>Email<input name="email" type="email" required maxLength="254" autoComplete="email" /></label>
+              <label>Password<span className="password-control"><input name="password" type={showPassword ? 'text' : 'password'} minLength="8" maxLength="128" pattern={signup ? '(?=.*[A-Za-z])(?=.*[0-9]).{8,128}' : undefined} title="Use 8 to 128 characters with at least one letter and one number." required autoComplete={signup ? 'new-password' : 'current-password'} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Hide' : 'Show'}</button></span></label>
+              {signup && <label className="terms-accept"><input name="acceptedTerms" type="checkbox" required onClick={(e) => e.stopPropagation()} /> <span>I have read and agree to the <a href="#terms" rel="noreferrer">Terms and Conditions</a>.</span></label>}
+              <button className="primary full">{signup ? 'Create account' : 'Log in'}</button>
+            </form>
+          </div>)
+        }
+
+        {userType === 'admin' && (
+          <div className="auth-content admin-content">
+            <h3>Admin Login</h3>
+            <p>Admin credentials are managed separately. Please use the admin dashboard for login.</p>
+            <button className="primary full">Admin Login Placeholder</button>
+          </div>
+        )}
 
         {suspended && <p className="error"><strong>Account suspended</strong><br />{error}</p>}
         {!suspended && error && <p className="error">{error}</p>}
