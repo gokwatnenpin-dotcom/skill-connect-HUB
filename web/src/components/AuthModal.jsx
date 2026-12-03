@@ -5,7 +5,6 @@ import { supabase } from '../supabase.js';
 
 export default function AuthModal({ onClose, onLogin }) {
   const [signup, setSignup] = useState(false);
-  const [role, setRole] = useState('customer');
   const [error, setError] = useState('');
   const [verificationEmail, setVerificationEmail] = useState('');
   const [verificationSent, setVerificationSent] = useState(false);
@@ -24,7 +23,7 @@ export default function AuthModal({ onClose, onLogin }) {
           name: form.get('name'),
           email: form.get('email'),
           password: form.get('password'),
-          role,
+          ...(signup ? { role: 'customer' } : {}),
           acceptedTerms: form.get('acceptedTerms') === 'on',
         }),
       });
@@ -71,13 +70,6 @@ export default function AuthModal({ onClose, onLogin }) {
           {signup && <label>Name<input name="name" required minLength="2" maxLength="120" pattern="[A-Za-zÀ-ÖØ-öø-ÿ .'-]+" title="Use 2 to 120 letters, spaces, apostrophes, periods, or hyphens." autoComplete="name" /></label>}
           <label>Email<input name="email" type="email" required maxLength="254" autoComplete="email" /></label>
           <label>Password<span className="password-control"><input name="password" type={showPassword ? 'text' : 'password'} minLength="8" maxLength="128" pattern={signup ? '(?=.*[A-Za-z])(?=.*[0-9]).{8,128}' : undefined} title="Use 8 to 128 characters with at least one letter and one number." required autoComplete={signup ? 'new-password' : 'current-password'} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Hide' : 'Show'}</button></span></label>
-          <label>
-            Account type
-            <select name="role" value={role} onChange={(event) => setRole(event.target.value)}>
-              <option value="customer">Customer</option>
-              <option value="artisan">Artisan</option>
-            </select>
-          </label>
           {signup && <label className="terms-accept"><input name="acceptedTerms" type="checkbox" required onClick={(e) => e.stopPropagation()} /> <span>I have read and agree to the <a href="#terms" rel="noreferrer">Terms and Conditions</a>.</span></label>}
           <button className="primary full">{signup ? 'Create account' : 'Log in'}</button>
         </form>
