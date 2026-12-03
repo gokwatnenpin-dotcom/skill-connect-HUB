@@ -113,6 +113,61 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
       res.status(401).json({ message: 'Google sign-in could not be verified.' });
     }
   });
+
+  router.post('/complaints', authLimiter, async (req, res) => {
+    try {
+      const { orderId, type, description } = req.body;
+      if (!orderId || !description || !['customer', 'artisan'].includes(type)) return res.status(400).json({ message: 'Invalid complaint data.' });
+
+      // Get the user from the session (token in header)
+      const authHeader = req.headers.authorization || '';
+      let userId = null;
+      if (authHeader.startsWith('Bearer ')) {
+        const token = authHeader.slice(7);
+        const userResult = await pool.query('SELECT id, email, name, role FROM users WHERE id IN (SELECT user_id FROM sessions WHERE token = $1 AND expires_at > NOW())', [token]);
+        if (userResult.rows.length > 0) {
+          userId = userResult.rows[0].id;
+        }
+      }
+
+      // Determine admin email based on complaint type
+      let adminEmail = '';
+      if (type === 'artisan') {
+        // For artisan complaints, get the artisan's admin email (typically the same email or a support email)
+        adminEmail = process.env.ADMIN_EMAIL || 'admin@skillconnect-labs.com';
+      } else {
+        // For customer complaints, use the same admin email
+        adminEmail = process.env.ADMIN_EMAIL || 'admin@skillconnect-labs.com';
+      }
+
+      // Send complaint email to admin
+      const mailer = createMailer();
+      if (!mailer) return res.status(503).json({ message: 'Email not configured. Add BREVO_API_KEY and BREVO_SENDER_EMAIL.' });
+
+      const complaintDetails = `
+Complaint Submission
+====================
+Type: ${type === 'customer' ? 'Customer Complaint' : 'Artisan Complaint'}
+Order ID: ${orderId}
+Submitted by User ID: ${userId || 'unknown'}
+Description: ${description}
+Submitted at: ${new Date().toISOString()}
+
+Please review this complaint and take appropriate action.
+      `;
+
+      await mailer.sendMail({
+        to: adminEmail,
+        subject: `SkillConnect-LABS Complaint - ${type === 'customer' ? 'Customer' : 'Artisan'} - Order ${orderId}`,
+        text: complaintDetails,
+      });
+
+      res.json({ message: 'Complaint submitted successfully. An administrator will review it.' });
+    } catch (error) {
+      console.error('Complaint submission error:', error);
+      res.status(500).json({ message: 'Failed to submit complaint. Please try again.' });
+    }
+  });
   return router;
 }
 
