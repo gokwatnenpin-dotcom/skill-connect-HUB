@@ -117,7 +117,7 @@ export default function AuthModal({ onClose, onLogin }) {
 
   return (
     <div className="backdrop">
-      <div className="modal">
+      <div className="modal" style={{ overflowY: 'auto', maxHeight: '90vh' }}>
         <button className="close" onClick={onClose}>×</button>
         <p className="eyebrow">SkillConnectLABS</p>
         <h2>{signup ? 'Create your account' : 'Welcome back'}</h2>
