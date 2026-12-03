@@ -54,6 +54,12 @@ export default function AuthModal({ onClose, onLogin }) {
     }
   }
 
+  async function continueWithGoogle(role) {
+    if (!supabase) { setError('Google sign-in is not configured. Add the Supabase frontend variables.'); return; }
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
+    if (oauthError) setError(oauthError.message);
+  }
+
   async function verifyOTP() {
     const otp = document.querySelector('input[name="otp"]').value;
     if (!otp || otp.length !== 6) return setError('Please enter a valid 6-digit OTP');
