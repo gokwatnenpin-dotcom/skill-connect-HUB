@@ -22,29 +22,12 @@ export default function App() {
   const [authOpen, setAuthOpen] = useState(false);
   const [googleSetup, setGoogleSetup] = useState(null);
   const [cookieNotice, setCookieNotice] = useState(() => !document.cookie.split('; ').some((item) => item.startsWith('sch_cookie_notice=') || item.startsWith('scl_cookie_notice=')));
-  const [initialAuth, setInitialAuth] = useState(true);
 
   useEffect(() => {
     const onHashChange = () => setRoute(window.location.hash.slice(1) || 'home');
     window.addEventListener('hashchange', onHashChange);
 
-    // Only check auth on initial mount (once), NOT on hashchange
-    const mountedAt = Date.now();
-    const initCheck = setTimeout(async () => {
-      if (localStorage.token) {
-        try {
-          const cachedUser = JSON.parse(localStorage.user || 'null');
-          if (cachedUser?.id && cachedUser?.role) setUser(cachedUser);
-          await request('/me');
-        } catch { /* keep existing session */ }
-      }
-      setInitialAuth(false);
-    }, 1500);
-
-    return () => {
-      clearTimeout(initCheck);
-      window.removeEventListener('hashchange', onHashChange);
-    };
+    return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
   function logout() {
