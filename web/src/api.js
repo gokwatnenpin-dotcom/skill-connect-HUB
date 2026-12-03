@@ -9,7 +9,7 @@ export function authHeaders() {
 
 export async function request(path, options = {}) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), options.timeout || 15000);
+  const timeout = setTimeout(() => controller.abort(), options.timeout || 10000);
   try {
     const response = await fetch(`${API}${path}`, {
       ...options,

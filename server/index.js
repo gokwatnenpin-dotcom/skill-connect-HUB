@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import compression from 'compression';
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import helmet from 'helmet';
 import { env } from './config/env.js';
 import { createMailer } from './services/email.js';
@@ -26,8 +27,22 @@ const cacheKey = (req) => `${req.method}:${req.originalUrl}`;
 function publicCache(ttlMs = 30_000) { return (req, res, next) => { if (req.method !== 'GET') return next(); const key = cacheKey(req); const hit = responseCache.get(key); if (hit && hit.expires > Date.now()) return res.status(hit.status).set(hit.headers).send(hit.body); const send = res.send.bind(res); res.send = (body) => { if (res.statusCode >= 200 && res.statusCode < 300) responseCache.set(key, { expires: Date.now() + ttlMs, status: res.statusCode, headers: { 'Content-Type': res.get('Content-Type') || 'application/json', 'Cache-Control': `public, max-age=${Math.floor(ttlMs / 1000)}` }, body }); return send(body); }; next(); }; }
 function clearPublicCache() { responseCache.clear(); }
 
-const hashPassword = (password, salt = crypto.randomBytes(16).toString('hex')) => ({ salt, hash: crypto.scryptSync(password, salt, 64).toString('hex') });
-const validPassword = (password, salt, hash) => crypto.timingSafeEqual(Buffer.from(hashPassword(password, salt).hash, 'hex'), Buffer.from(hash, 'hex'));
+const scryptAsync = promisify(crypto.scrypt);
+const hashPassword = async (password, salt = crypto.randomBytes(16).toString('hex')) => {
+  const derived = await scryptAsync(password, salt, 64);
+  return { salt, hash: Buffer.from(derived).toString('hex') };
+};
+const validPassword = async (password, salt, hash) => {
+  try {
+    if (!password || !salt || !hash) return false;
+    const next = await hashPassword(password, salt);
+    const left = Buffer.from(next.hash, 'hex');
+    const right = Buffer.from(hash, 'hex');
+    return left.length === right.length && crypto.timingSafeEqual(left, right);
+  } catch {
+    return false;
+  }
+};
 const newToken = () => crypto.randomBytes(32).toString('hex');
 const publicUser = (user) => ({ id: user.id, name: user.name, email: user.email, role: user.role });
 const databaseMessage = (error) => ['ECONNREFUSED', 'ENOTFOUND', '3D000', '28P01'].includes(error.code) || /password|SASL/i.test(error.message || '')
@@ -88,7 +103,14 @@ async function auth(req, res, next) {
   const value = req.headers.authorization || '';
   if (!value.startsWith('Bearer ')) return res.status(401).json({ message: 'Please log in.' });
   try {
-    const result = await pool.query('SELECT u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = $1 AND s.expires_at > NOW()', [value.slice(7)]);
+    const result = await pool.query(
+      `SELECT u.id, u.name, u.email, u.role, u.suspended, u.suspension_reason, u.deletion_requested_at, u.email_verified, u.phone_verified, u.warnings
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token = $1 AND s.expires_at > NOW()
+       LIMIT 1`,
+      [value.slice(7)],
+    );
     if (!result.rows[0]) return res.status(401).json({ message: 'Your session has expired.' });
     if (result.rows[0].deletion_requested_at) return res.status(403).json({ message: 'This account is scheduled for deletion.' });
     req.user = result.rows[0]; next();
@@ -128,7 +150,22 @@ app.get('/health', health);
 app.get('/api/health', health);
 app.use('/api/auth', authRoutes({ pool, hashPassword, validPassword, newToken, publicUser, databaseMessage, mailer }));
 app.use('/api/uploads', uploadRoutes(auth));
-app.get('/api/me', auth, async (req, res) => { try { const artisan = req.user.role === 'artisan' ? (await pool.query('SELECT * FROM artisans WHERE user_id = $1', [req.user.id])).rows[0] : null; res.json({ user: publicUser(req.user), artisan }); } catch (error) { databaseError(res, error); } });
+app.get('/api/me', auth, async (req, res) => {
+  try {
+    const artisan = req.user.role === 'artisan'
+      ? (await pool.query(
+        `SELECT id, user_id, skill, area, bio, starting_price, image_url, verification_status,
+                verification_id_type, verification_id_last4, verification_rejection_reason, verified_at,
+                bank_name, bank_code, account_number
+         FROM artisans WHERE user_id = $1 LIMIT 1`,
+        [req.user.id],
+      )).rows[0]
+      : null;
+    res.json({ user: publicUser(req.user), artisan });
+  } catch (error) {
+    databaseError(res, error);
+  }
+});
 app.post('/api/me/delete-account', auth, async (req, res) => { try { const open = Number((await pool.query("SELECT COUNT(*)::int AS count FROM orders WHERE (customer_id = $1 OR artisan_id IN (SELECT id FROM artisans WHERE user_id = $1)) AND (status IN ('requested', 'paid', 'delivered', 'disputed') OR payout_status IN ('pending', 'processing'))", [req.user.id])).rows[0].count); if (open) return res.status(409).json({ message: 'Account deletion is unavailable while an order, dispute, or payout is open.' }); const result = await pool.query("UPDATE users SET deletion_requested_at = COALESCE(deletion_requested_at, NOW()) WHERE id = $1 RETURNING deletion_requested_at AS \"deletionRequestedAt\", deletion_requested_at + INTERVAL '7 days' AS \"scheduledDeletionAt\"", [req.user.id]); await pool.query('DELETE FROM sessions WHERE user_id = $1', [req.user.id]); res.json({ ...result.rows[0], message: 'Your personal details will be anonymized after 7 days. Financial and dispute records are retained.' }); } catch (error) { databaseError(res, error); } });
 app.post('/api/artisan/verification', auth, artisanRequired, async (req, res) => { try { const { idType, idNumber, idPhotoAssetId, selfieAssetId } = req.body; const validationError = validateVerification({ idType, idNumber, idPhotoAssetId, selfieAssetId }); if (validationError) return res.status(400).json({ message: validationError }); const cleanNumber = String(idNumber).trim().replace(/\s/g, ''); const result = await pool.query(`UPDATE artisans SET verification_status = 'pending', verification_id_type = $1, verification_id_last4 = $2, verification_id_ciphertext = $3, verification_id_photo_url = $4, verification_selfie_url = $5, verification_rejection_reason = NULL, verified_at = NULL WHERE user_id = $6 RETURNING verification_status AS "verificationStatus", verification_id_type AS "idType", verification_id_last4 AS "idLast4"`, [idType, cleanNumber.slice(-4), encryptValue(cleanNumber), idPhotoAssetId, selfieAssetId, req.user.id]); if (!result.rows[0]) return res.status(400).json({ message: 'Create your artisan profile first.' }); res.json({ verification: result.rows[0] }); } catch (error) { databaseError(res, error); } });
 app.post('/api/artisan/profile', auth, artisanRequired, async (req, res) => { try { const { name, skill, area, bio, startingPrice, imageUrl } = req.body; const validationError = validateProfile({ name, skill, area, bio, startingPrice, imageUrl }); if (validationError) return res.status(400).json({ message: validationError }); const parsedPrice = startingPrice === '' || startingPrice == null ? null : parseMoneyNaira(startingPrice, { label: 'Starting price' }).naira; await pool.query('UPDATE users SET name = $1 WHERE id = $2', [name.trim(), req.user.id]); const result = await pool.query(`INSERT INTO artisans (user_id, skill, area, bio, starting_price, image_url) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (user_id) DO UPDATE SET skill = EXCLUDED.skill, area = EXCLUDED.area, bio = EXCLUDED.bio, starting_price = EXCLUDED.starting_price, image_url = EXCLUDED.image_url RETURNING *`, [req.user.id, skill.trim(), area.trim(), bio?.trim() || null, parsedPrice, imageUrl?.trim() || null]); res.status(201).json({ artisan: result.rows[0] }); } catch (error) { databaseError(res, error); } });
@@ -224,8 +261,8 @@ setInterval(() => { sendReleaseReminders().catch((error) => console.error(`Relea
 setInterval(() => reconcilePaystack().catch((error) => console.error(`Paystack reconciliation failed: ${error.message}`)), 30 * 60 * 1000).unref();
 setInterval(() => sendReviewReminders().catch((error) => console.error(`Review reminder scan failed: ${error.message}`)), 60 * 60 * 1000).unref();
 
-async function ensureAdmin() { if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD) return; const { salt, hash } = hashPassword(process.env.ADMIN_PASSWORD); await pool.query(`INSERT INTO users (name, email, password_hash, password_salt, role, email_verified, phone_verified) VALUES ('Administrator', LOWER($1), $2, $3, 'admin', TRUE, TRUE) ON CONFLICT (email) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash, password_salt = EXCLUDED.password_salt, email_verified = TRUE, phone_verified = TRUE, suspended = FALSE`, [process.env.ADMIN_EMAIL, hash, salt]); console.log(`Admin account ready: ${process.env.ADMIN_EMAIL}`); }
-async function anonymizeDueAccounts() { const users = (await pool.query("SELECT id FROM users WHERE deletion_requested_at <= NOW() - INTERVAL '7 days' AND anonymized_at IS NULL AND role <> 'admin'")).rows; for (const user of users) await transaction(async (client) => { const { salt, hash } = hashPassword(newToken()); await client.query("UPDATE users SET name = 'Deleted user', email = $1, phone = NULL, password_hash = $2, password_salt = $3, email_verified = FALSE, phone_verified = FALSE, anonymized_at = NOW() WHERE id = $4", [`deleted-${user.id}@deleted.invalid`, hash, salt, user.id]); await client.query("UPDATE artisans SET skill = 'Deleted', area = 'Deleted', bio = NULL, image_url = NULL, bank_name = NULL, bank_code = NULL, account_number = NULL, recipient_code = NULL, verification_id_ciphertext = NULL, verification_id_photo_url = NULL, verification_selfie_url = NULL WHERE user_id = $1", [user.id]); await client.query("UPDATE products SET name = 'Deleted product', description = NULL, image_url = 'https://res.cloudinary.com/demo/image/upload/v1/placeholder.png', hidden = TRUE WHERE artisan_id IN (SELECT id FROM artisans WHERE user_id = $1)", [user.id]); await client.query('DELETE FROM sessions WHERE user_id = $1', [user.id]); }); }
+async function ensureAdmin() { if (!process.env.ADMIN_EMAIL || !process.env.ADMIN_PASSWORD) return; const { salt, hash } = await hashPassword(process.env.ADMIN_PASSWORD); await pool.query(`INSERT INTO users (name, email, password_hash, password_salt, role, email_verified, phone_verified) VALUES ('Administrator', LOWER($1), $2, $3, 'admin', TRUE, TRUE) ON CONFLICT (email) DO UPDATE SET role = 'admin', password_hash = EXCLUDED.password_hash, password_salt = EXCLUDED.password_salt, email_verified = TRUE, phone_verified = TRUE, suspended = FALSE`, [process.env.ADMIN_EMAIL, hash, salt]); console.log(`Admin account ready: ${process.env.ADMIN_EMAIL}`); }
+async function anonymizeDueAccounts() { const users = (await pool.query("SELECT id FROM users WHERE deletion_requested_at <= NOW() - INTERVAL '7 days' AND anonymized_at IS NULL AND role <> 'admin'")).rows; for (const user of users) await transaction(async (client) => { const { salt, hash } = await hashPassword(newToken()); await client.query("UPDATE users SET name = 'Deleted user', email = $1, phone = NULL, password_hash = $2, password_salt = $3, email_verified = FALSE, phone_verified = FALSE, anonymized_at = NOW() WHERE id = $4", [`deleted-${user.id}@deleted.invalid`, hash, salt, user.id]); await client.query("UPDATE artisans SET skill = 'Deleted', area = 'Deleted', bio = NULL, image_url = NULL, bank_name = NULL, bank_code = NULL, account_number = NULL, recipient_code = NULL, verification_id_ciphertext = NULL, verification_id_photo_url = NULL, verification_selfie_url = NULL WHERE user_id = $1", [user.id]); await client.query("UPDATE products SET name = 'Deleted product', description = NULL, image_url = 'https://res.cloudinary.com/demo/image/upload/v1/placeholder.png', hidden = TRUE WHERE artisan_id IN (SELECT id FROM artisans WHERE user_id = $1)", [user.id]); await client.query('DELETE FROM sessions WHERE user_id = $1', [user.id]); }); }
 pool.on('error', (error) => console.error(`PostgreSQL pool error: ${error.message}`));
 app.use((error, _req, res, _next) => { console.error(error); res.status(500).json({ message: databaseMessage(error) }); });
 async function start() {

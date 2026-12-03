@@ -27,7 +27,7 @@ export default function Home() {
     finally { setLoading(false); }
   }
 
-  useEffect(() => { const timer = setTimeout(() => search(), 250); return () => clearTimeout(timer); }, [filters.service, filters.state, filters.area, sort]);
+  useEffect(() => { const timer = setTimeout(() => search(), 180); return () => clearTimeout(timer); }, [filters.service, filters.state, filters.area, sort]);
 
   return (
     <main>

@@ -1,8 +1,12 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { go, request } from './api.js';
-import AuthModal from './components/AuthModal.jsx';
 import AppErrorBoundary from './components/AppErrorBoundary.jsx';
 import Home from './pages/Home.jsx';
+import Logo from './components/Logo.jsx';
+import { supabase } from './supabase.js';
+
+const AuthModal = lazy(() => import('./components/AuthModal.jsx'));
+const GoogleSetup = lazy(() => import('./components/GoogleSetup.jsx'));
 const ArtisanPage = lazy(() => import('./pages/ArtisanPage.jsx'));
 const AdminPage = lazy(() => import('./pages/AdminPage.jsx'));
 const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
@@ -11,9 +15,6 @@ const Orders = lazy(() => import('./pages/Orders.jsx'));
 const ProductPage = lazy(() => import('./pages/ProductPage.jsx'));
 const Rules = lazy(() => import('./pages/Rules.jsx'));
 const Terms = lazy(() => import('./pages/Terms.jsx'));
-import GoogleSetup from './components/GoogleSetup.jsx';
-import Logo from './components/Logo.jsx';
-import { supabase } from './supabase.js';
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -30,6 +31,19 @@ export default function App() {
 
     let cancelled = false;
 
+    async function refreshProfile(nextUser) {
+      if (!nextUser || nextUser.role !== 'artisan') {
+        if (!cancelled) setProfileImage('');
+        return;
+      }
+      try {
+        const data = await request('/me', { timeout: 8000 });
+        if (!cancelled) setProfileImage(data.artisan?.image_url || '');
+      } catch {
+        if (!cancelled) setProfileImage('');
+      }
+    }
+
     async function finishGoogleSession(accessToken) {
       const storedRole = localStorage.googleRole;
       const acceptedTerms = localStorage.googleAcceptedTerms === '1';
@@ -38,8 +52,16 @@ export default function App() {
         body.role = storedRole;
         body.acceptedTerms = true;
       }
-      const result = await request('/auth/supabase', { method: 'POST', body: JSON.stringify(body) });
+      const result = await request('/auth/supabase', {
+        method: 'POST',
+        body: JSON.stringify(body),
+        timeout: 12000,
+      });
       if (cancelled) return;
+
+      // Clear Supabase session so refresh does not re-exchange endlessly.
+      supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
+
       if (result.setupRequired) {
         setGoogleSetup({
           accessToken,
@@ -48,23 +70,27 @@ export default function App() {
         });
         return;
       }
+
       localStorage.token = result.token;
       localStorage.user = JSON.stringify(result.user);
       localStorage.removeItem('googleRole');
       localStorage.removeItem('googleAcceptedTerms');
       setUser(result.user);
       setAuthOpen(false);
-      request('/me').then((data) => { if (!cancelled) setProfileImage(data.artisan?.image_url || ''); }).catch(() => {});
+      refreshProfile(result.user);
     }
 
     if (localStorage.token) {
       try {
         const cachedUser = JSON.parse(localStorage.user || 'null');
-        if (cachedUser?.id && cachedUser?.role) setUser(cachedUser);
+        if (cachedUser?.id && cachedUser?.role) {
+          setUser(cachedUser);
+          if (cachedUser.role === 'artisan') refreshProfile(cachedUser);
+        }
       } catch {
         localStorage.removeItem('user');
       }
-      request('/me')
+      request('/me', { timeout: 8000 })
         .then((data) => {
           if (cancelled) return;
           setUser(data.user);
@@ -103,15 +129,24 @@ export default function App() {
     localStorage.removeItem('user');
     localStorage.removeItem('googleRole');
     localStorage.removeItem('googleAcceptedTerms');
+    supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
     setUser(null);
+    setProfileImage('');
     go('home');
   }
 
   const askLogin = () => setAuthOpen(true);
+
   function handleLogin(nextUser) {
     localStorage.user = JSON.stringify(nextUser);
     setUser(nextUser);
-    request('/me').then((data) => setProfileImage(data.artisan?.image_url || '')).catch(() => setProfileImage(''));
+    if (nextUser?.role === 'artisan') {
+      request('/me', { timeout: 8000 })
+        .then((data) => setProfileImage(data.artisan?.image_url || ''))
+        .catch(() => setProfileImage(''));
+    } else {
+      setProfileImage('');
+    }
   }
 
   return (
@@ -141,41 +176,61 @@ export default function App() {
       )}
 
       <AppErrorBoundary route={route}>
-      <Suspense fallback={<main className="container content"><p>Loading page…</p></main>}>
-        {route === 'home' && <Home />}
-        {route.startsWith('inbox') && <Inbox user={user} askLogin={askLogin} />}
-        {route === 'orders' && <Orders user={user} askLogin={askLogin} />}
-        {(route === 'profile' || route === 'dashboard') && <Dashboard user={user} onLogout={logout} onProfileUpdated={setProfileImage} />}
-        {route === 'admin' && <AdminPage user={user} />}
-        {route === 'rules' && <Rules />}
-        {route === 'terms' && <Terms />}
-        {route.startsWith('artisan/') && <ArtisanPage id={route.split('/')[1]} user={user} askLogin={askLogin} />}
-        {route.startsWith('product/') && <ProductPage id={route.split('/')[1]} user={user} askLogin={askLogin} />}
-      </Suspense>
+        <Suspense fallback={<main className="container content"><p>Loading page…</p></main>}>
+          {route === 'home' && <Home />}
+          {route.startsWith('inbox') && <Inbox user={user} askLogin={askLogin} />}
+          {route === 'orders' && <Orders user={user} askLogin={askLogin} />}
+          {(route === 'profile' || route === 'dashboard') && <Dashboard user={user} onLogout={logout} onProfileUpdated={setProfileImage} />}
+          {route === 'admin' && <AdminPage user={user} />}
+          {route === 'rules' && <Rules />}
+          {route === 'terms' && <Terms />}
+          {route.startsWith('artisan/') && <ArtisanPage id={route.split('/')[1]} user={user} askLogin={askLogin} />}
+          {route.startsWith('product/') && <ProductPage id={route.split('/')[1]} user={user} askLogin={askLogin} />}
+        </Suspense>
       </AppErrorBoundary>
 
       {authOpen && (
-        <AuthModal
-          onClose={() => setAuthOpen(false)}
-          onLogin={(nextUser) => {
-            handleLogin(nextUser);
-            setAuthOpen(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <AuthModal
+            onClose={() => setAuthOpen(false)}
+            onLogin={(nextUser) => {
+              handleLogin(nextUser);
+              setAuthOpen(false);
+            }}
+          />
+        </Suspense>
       )}
       {googleSetup && (
-        <GoogleSetup
-          identity={googleSetup.identity}
-          accessToken={googleSetup.accessToken}
-          initialRole={googleSetup.initialRole}
-          onComplete={(nextUser) => {
-            handleLogin(nextUser);
-            setGoogleSetup(null);
-            setAuthOpen(false);
-          }}
-        />
+        <Suspense fallback={null}>
+          <GoogleSetup
+            identity={googleSetup.identity}
+            accessToken={googleSetup.accessToken}
+            initialRole={googleSetup.initialRole}
+            onComplete={(nextUser) => {
+              handleLogin(nextUser);
+              setGoogleSetup(null);
+              setAuthOpen(false);
+            }}
+          />
+        </Suspense>
       )}
-      {cookieNotice && <aside className="cookie-notice" aria-label="Cookie notice"><p><strong>Cookie notice</strong><br />We use an essential cookie to remember that you have seen this notice. SkillConnect-LABS does not use advertising cookies. See the <a href="#terms">Terms and Conditions</a>.</p><button className="primary small" onClick={() => { document.cookie = `scl_cookie_notice=seen; Max-Age=31536000; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`; setCookieNotice(false); }}>Got it</button></aside>}
+      {cookieNotice && (
+        <aside className="cookie-notice" aria-label="Cookie notice">
+          <p>
+            <strong>Cookie notice</strong><br />
+            We use an essential cookie to remember that you have seen this notice. SkillConnect-LABS does not use advertising cookies. See the <a href="#terms">Terms and Conditions</a>.
+          </p>
+          <button
+            className="primary small"
+            onClick={() => {
+              document.cookie = `scl_cookie_notice=seen; Max-Age=31536000; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`;
+              setCookieNotice(false);
+            }}
+          >
+            Got it
+          </button>
+        </aside>
+      )}
     </>
   );
 }

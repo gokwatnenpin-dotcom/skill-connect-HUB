@@ -1,11 +1,19 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { request } from '../api.js';
 
 export default function GoogleSetup({ identity, accessToken, initialRole = 'customer', onComplete }) {
+  const firstRef = useRef(null);
   const [role, setRole] = useState(initialRole === 'artisan' ? 'artisan' : 'customer');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
+
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    queueMicrotask(() => firstRef.current?.focus());
+    return () => { document.body.style.overflow = previous; };
+  }, []);
 
   async function submit(event) {
     event.preventDefault();
@@ -15,6 +23,7 @@ export default function GoogleSetup({ identity, accessToken, initialRole = 'cust
       const result = await request('/auth/supabase', {
         method: 'POST',
         body: JSON.stringify({ accessToken, role, acceptedTerms }),
+        timeout: 12000,
       });
       localStorage.token = result.token;
       localStorage.user = JSON.stringify(result.user);
@@ -28,26 +37,34 @@ export default function GoogleSetup({ identity, accessToken, initialRole = 'cust
   }
 
   return (
-    <div className="backdrop">
-      <div className="modal auth-modal">
-        <p className="eyebrow">One quick setup step</p>
-        <h2>How will you use SkillConnect-LABS?</h2>
-        <p className="muted">You are signing in as <strong>{identity?.email}</strong>. Choose the account type that matches you.</p>
-        <form className="form" onSubmit={submit}>
+    <div className="backdrop" role="presentation">
+      <div className="modal auth-modal" role="dialog" aria-modal="true" aria-labelledby="google-setup-title">
+        <div className="auth-brand">
+          <p className="eyebrow">Almost done</p>
+          <h2 id="google-setup-title">Choose your account type</h2>
+          <p className="auth-subtitle">Signing in as <strong>{identity?.email}</strong>. Google accounts activate immediately.</p>
+        </div>
+        <form className="form auth-form" onSubmit={submit}>
           <div className="role-picker">
-            <p className="pill-caption">I&apos;m signing up as a</p>
+            <p className="pill-caption">I&apos;m signing up as</p>
             <div className="role-pills" role="group" aria-label="Account type">
-              <button type="button" className={`role-pill${role === 'customer' ? ' active' : ''}`} aria-pressed={role === 'customer'} onClick={() => setRole('customer')}>User</button>
-              <button type="button" className={`role-pill${role === 'artisan' ? ' active' : ''}`} aria-pressed={role === 'artisan'} onClick={() => setRole('artisan')}>Artisan</button>
+              <button ref={firstRef} type="button" className={`role-pill${role === 'customer' ? ' active' : ''}`} aria-pressed={role === 'customer'} onClick={() => setRole('customer')} disabled={busy}>
+                <strong>User</strong>
+                <span>Find and hire artisans</span>
+              </button>
+              <button type="button" className={`role-pill${role === 'artisan' ? ' active' : ''}`} aria-pressed={role === 'artisan'} onClick={() => setRole('artisan')} disabled={busy}>
+                <strong>Artisan</strong>
+                <span>Offer skills and products</span>
+              </button>
             </div>
           </div>
           <label className="terms-accept">
             <input type="checkbox" checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} required />
             <span>I have read and agree to the <a href="#terms" target="_blank" rel="noreferrer">Terms and Conditions</a>.</span>
           </label>
+          {error && <p className="error" role="alert">{error}</p>}
           <button className="primary full" disabled={busy}>{busy ? 'Setting up…' : 'Continue'}</button>
         </form>
-        {error && <p className="error">{error}</p>}
       </div>
     </div>
   );
