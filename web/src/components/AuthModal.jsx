@@ -11,7 +11,7 @@ export default function AuthModal({ onClose, onLogin }) {
   const [showPassword, setShowPassword] = useState(false);
   const [suspended, setSuspended] = useState(false);
   const [otpRequired, setOtpRequired] = useState(false);
-  const [userType, setUserType] = useState('user');
+  const [role, setRole] = useState('customer');
 
   async function submit(event) {
     event.preventDefault();
@@ -25,7 +25,7 @@ export default function AuthModal({ onClose, onLogin }) {
           name: form.get('name'),
           email: form.get('email'),
           password: form.get('password'),
-          ...(signup ? { role: userType } : {}),
+          ...(signup ? { role } : {}),
           acceptedTerms: form.get('acceptedTerms') === 'on',
         }),
       });
@@ -97,40 +97,29 @@ export default function AuthModal({ onClose, onLogin }) {
   <button className="primary full" onClick={() => verifyOTP()}>Verify OTP</button>
 </>}
 
-        <div className="auth-tabs">
-          <div className={userType === 'user' ? 'auth-tab active' : 'auth-tab'} onClick={() => setUserType('user')}>
+        <div className="pills-bar">
+          <div className={role === 'customer' ? 'pill active' : 'pill'} onClick={() => setRole('customer')}>
             <span>User</span>
           </div>
-          <div className={userType === 'admin' ? 'auth-tab active' : 'auth-tab'} onClick={() => setUserType('admin')}>
-            <span>Admin</span>
+          <div className={role === 'artisan' ? 'pill active' : 'pill'} onClick={() => setRole('artisan')}>
+            <span>Artisan</span>
           </div>
         </div>
 
-        {userType === 'user' && (
-          <div className="auth-content user-content">
-            {signup && !verificationSent && <div className="role-selection">
-              <p className="role-label">I'm signing up as a</p>
-              <label className="role-radio"><input type="radio" name="role" value="customer" checked={role === 'customer'} onClick={() => setRole('customer')} /> Customer</label>
-              <label className="role-radio"><input type="radio" name="role" value="artisan" checked={role === 'artisan'} onClick={() => setRole('artisan')} /> Artisan</label>
-            </div>}
+        <p className="pill-caption">I'm signing up as a</p>
 
-            <form className="form" onSubmit={submit}>
-              {signup && <label>Name<input name="name" required minLength="2" maxLength="120" pattern="[A-Za-zÀ-ÖØ-öø-ÿ .'-]+" title="Use 2 to 120 letters, spaces, apostrophes, periods, or hyphens." autoComplete="name" /></label>}
-              <label>Email<input name="email" type="email" required maxLength="254" autoComplete="email" /></label>
-              <label>Password<span className="password-control"><input name="password" type={showPassword ? 'text' : 'password'} minLength="8" maxLength="128" pattern={signup ? '(?=.*[A-Za-z])(?=.*[0-9]).{8,128}' : undefined} title="Use 8 to 128 characters with at least one letter and one number." required autoComplete={signup ? 'new-password' : 'current-password'} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Hide' : 'Show'}</button></span></label>
-              {signup && <label className="terms-accept"><input name="acceptedTerms" type="checkbox" required onClick={(e) => e.stopPropagation()} /> <span>I have read and agree to the <a href="#terms" rel="noreferrer">Terms and Conditions</a>.</span></label>}
-              <button className="primary full">{signup ? 'Create account' : 'Log in'}</button>
-            </form>
-          </div>)
-        }
+        {signup && !verificationSent && <div className="role-selection">
+          <label className="role-radio"><input type="radio" name="role" value="customer" checked={role === 'customer'} onClick={() => setRole('customer')} /> Customer</label>
+          <label className="role-radio"><input type="radio" name="role" value="artisan" checked={role === 'artisan'} onClick={() => setRole('artisan')} /> Artisan</label>
+        </div>}
 
-        {userType === 'admin' && (
-          <div className="auth-content admin-content">
-            <h3>Admin Login</h3>
-            <p>Admin credentials are managed separately. Please use the admin dashboard for login.</p>
-            <button className="primary full">Admin Login Placeholder</button>
-          </div>
-        )}
+        <form className="form" onSubmit={submit}>
+          {signup && <label>Name<input name="name" required minLength="2" maxLength="120" pattern="[A-Za-zÀ-ÖØ-öø-ÿ .'-]+" title="Use 2 to 120 letters, spaces, apostrophes, periods, or hyphens." autoComplete="name" /></label>}
+          <label>Email<input name="email" type="email" required maxLength="254" autoComplete="email" /></label>
+          <label>Password<span className="password-control"><input name="password" type={showPassword ? 'text' : 'password'} minLength="8" maxLength="128" pattern={signup ? '(?=.*[A-Za-z])(?=.*[0-9]).{8,128}' : undefined} title="Use 8 to 128 characters with at least one letter and one number." required autoComplete={signup ? 'new-password' : 'current-password'} /><button type="button" className="password-toggle" aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} onClick={() => setShowPassword((value) => !value)}>{showPassword ? 'Hide' : 'Show'}</button></span></label>
+          {signup && <label className="terms-accept"><input name="acceptedTerms" type="checkbox" required onClick={(e) => e.stopPropagation()} /> <span>I have read and agree to the <a href="#terms" rel="noreferrer">Terms and Conditions</a>.</span></label>}
+          <button className="primary full">{signup ? 'Create account' : 'Log in'}</button>
+        </form>
 
         {suspended && <p className="error"><strong>Account suspended</strong><br />{error}</p>}
         {!suspended && error && <p className="error">{error}</p>}
@@ -139,6 +128,10 @@ export default function AuthModal({ onClose, onLogin }) {
         <button className="link switch" onClick={() => { setSignup(!signup); setError(''); }}>
           {signup ? 'Already have an account? Log in' : 'Create an account'}
         </button>
+
+        <div className="admin-login-link">
+          <a href="#">Admin? Login here</a>
+        </div>
       </div>
     </div>
   );
