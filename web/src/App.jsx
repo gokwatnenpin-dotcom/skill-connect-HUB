@@ -20,6 +20,7 @@ export default function App() {
   const [profileImage, setProfileImage] = useState('');
   const [route, setRoute] = useState(window.location.hash.slice(1) || 'home');
   const [authOpen, setAuthOpen] = useState(false);
+  const [authLoading, setAuthLoading] = useState(false);
   const [googleSetup, setGoogleSetup] = useState(null);
   const [cookieNotice, setCookieNotice] = useState(() => !document.cookie.split('; ').some((item) => item.startsWith('sch_cookie_notice=') || item.startsWith('scl_cookie_notice=')));
 
@@ -27,12 +28,81 @@ export default function App() {
     const onHashChange = () => setRoute(window.location.hash.slice(1) || 'home');
     window.addEventListener('hashchange', onHashChange);
 
-    return () => window.removeEventListener('hashchange', onHashChange);
+    let cancelled = false;
+
+    async function finishGoogleSession(accessToken) {
+      const storedRole = localStorage.googleRole;
+      const acceptedTerms = localStorage.googleAcceptedTerms === '1';
+      const body = { accessToken };
+      if (storedRole && acceptedTerms && ['customer', 'artisan'].includes(storedRole)) {
+        body.role = storedRole;
+        body.acceptedTerms = true;
+      }
+      const result = await request('/auth/supabase', { method: 'POST', body: JSON.stringify(body) });
+      if (cancelled) return;
+      if (result.setupRequired) {
+        setGoogleSetup({
+          accessToken,
+          identity: result.identity,
+          initialRole: ['customer', 'artisan'].includes(storedRole) ? storedRole : 'customer',
+        });
+        return;
+      }
+      localStorage.token = result.token;
+      localStorage.user = JSON.stringify(result.user);
+      localStorage.removeItem('googleRole');
+      localStorage.removeItem('googleAcceptedTerms');
+      setUser(result.user);
+      setAuthOpen(false);
+      request('/me').then((data) => { if (!cancelled) setProfileImage(data.artisan?.image_url || ''); }).catch(() => {});
+    }
+
+    if (localStorage.token) {
+      try {
+        const cachedUser = JSON.parse(localStorage.user || 'null');
+        if (cachedUser?.id && cachedUser?.role) setUser(cachedUser);
+      } catch {
+        localStorage.removeItem('user');
+      }
+      request('/me')
+        .then((data) => {
+          if (cancelled) return;
+          setUser(data.user);
+          localStorage.user = JSON.stringify(data.user);
+          setProfileImage(data.artisan?.image_url || '');
+        })
+        .catch(() => {
+          /* Keep cached session; only clear on explicit logout. */
+        });
+    } else if (supabase) {
+      setAuthLoading(true);
+      supabase.auth.getSession().then(async ({ data }) => {
+        const accessToken = data.session?.access_token;
+        if (!accessToken) {
+          if (!cancelled) setAuthLoading(false);
+          return;
+        }
+        try {
+          await finishGoogleSession(accessToken);
+        } catch (error) {
+          console.error('Supabase sign-in exchange failed:', error.message);
+        } finally {
+          if (!cancelled) setAuthLoading(false);
+        }
+      });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 
   function logout() {
     localStorage.removeItem('token');
     localStorage.removeItem('user');
+    localStorage.removeItem('googleRole');
+    localStorage.removeItem('googleAcceptedTerms');
     setUser(null);
     go('home');
   }
@@ -64,7 +134,11 @@ export default function App() {
         </div>
       </header>
 
-      
+      {authLoading && (
+        <div className="auth-loading" role="status">
+          <div className="auth-loading-card"><span className="loading-dot" />Signing you in securely…</div>
+        </div>
+      )}
 
       <AppErrorBoundary route={route}>
       <Suspense fallback={<main className="container content"><p>Loading page…</p></main>}>
@@ -89,7 +163,18 @@ export default function App() {
           }}
         />
       )}
-      {googleSetup && <GoogleSetup identity={googleSetup.identity} accessToken={googleSetup.accessToken} onComplete={(nextUser) => { setUser(nextUser); setGoogleSetup(null); }} />}
+      {googleSetup && (
+        <GoogleSetup
+          identity={googleSetup.identity}
+          accessToken={googleSetup.accessToken}
+          initialRole={googleSetup.initialRole}
+          onComplete={(nextUser) => {
+            handleLogin(nextUser);
+            setGoogleSetup(null);
+            setAuthOpen(false);
+          }}
+        />
+      )}
       {cookieNotice && <aside className="cookie-notice" aria-label="Cookie notice"><p><strong>Cookie notice</strong><br />We use an essential cookie to remember that you have seen this notice. SkillConnect-LABS does not use advertising cookies. See the <a href="#terms">Terms and Conditions</a>.</p><button className="primary small" onClick={() => { document.cookie = `scl_cookie_notice=seen; Max-Age=31536000; Path=/; SameSite=Lax${location.protocol === 'https:' ? '; Secure' : ''}`; setCookieNotice(false); }}>Got it</button></aside>}
     </>
   );

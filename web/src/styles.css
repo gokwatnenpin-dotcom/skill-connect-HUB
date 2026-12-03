@@ -67,11 +67,19 @@
   .profile-head h1, .product-page h1 { @apply m-0 text-4xl font-black tracking-[-.06em]; }
   .product-page { @apply grid items-center gap-12 md:grid-cols-[minmax(280px,540px)_1fr]; }
   .product-page > img { @apply max-h-[560px] w-full rounded-lg object-cover; }
-  .backdrop { @apply fixed inset-0 grid place-items-center bg-charcoal/55 p-4; }
+  .backdrop { @apply fixed inset-0 z-40 grid place-items-center overflow-y-auto bg-charcoal/55 p-4; }
   .modal { @apply relative w-full max-w-md rounded-xl bg-white p-7 shadow-xl; }
-  .close { @apply absolute right-4 top-2 border-0 bg-transparent text-3xl text-slate; }
+  .auth-modal { @apply my-4 max-h-[90vh] overflow-y-auto; }
+  .close { @apply absolute right-4 top-2 z-10 cursor-pointer border-0 bg-transparent text-3xl text-slate; }
+  .role-picker { @apply mb-4 text-center; }
+  .pill-caption { @apply mb-2 text-sm font-bold text-slate; }
+  .role-pills { @apply flex items-center justify-center gap-3; }
+  .role-pill { @apply min-w-[120px] cursor-pointer rounded-md border-0 bg-stone px-4 py-2.5 text-sm font-semibold text-charcoal transition-colors; }
+  .role-pill.active { @apply bg-green text-white; }
   .google-button { @apply flex w-full cursor-pointer items-center justify-center gap-3 rounded-lg border border-stone bg-white px-4 py-3 font-bold text-charcoal transition-colors hover:border-green hover:bg-cream focus:outline-none focus:ring-2 focus:ring-green/30; }
   .google-button svg { @apply h-5 w-5 text-charcoal; }
+  .google-hint { @apply mt-2 text-center text-xs text-slate; }
+  .verification-notice { @apply mb-3 rounded-lg bg-[#EAF4EC] p-3 text-sm text-charcoal; }
   .auth-loading { @apply fixed inset-0 z-50 grid place-items-center bg-charcoal/30 p-4; }
   .auth-loading-card { @apply flex items-center gap-3 rounded-xl border border-stone bg-white px-5 py-4 font-bold text-charcoal shadow-xl; }
   .loading-dot { @apply h-3 w-3 animate-pulse rounded-full bg-green; }
