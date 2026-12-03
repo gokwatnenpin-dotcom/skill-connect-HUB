@@ -10,6 +10,7 @@ export default function AuthModal({ onClose, onLogin }) {
   const [verificationSent, setVerificationSent] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [suspended, setSuspended] = useState(false);
+  const [otpRequired, setOtpRequired] = useState(false);
 
   async function submit(event) {
     event.preventDefault();
@@ -30,6 +31,7 @@ export default function AuthModal({ onClose, onLogin }) {
       if (data.verificationRequired) {
         setVerificationEmail(data.email);
         setVerificationSent(true);
+        setOtpRequired(data.otpRequired || false);
       } else {
         localStorage.token = data.token;
         onLogin(data.user);
@@ -51,6 +53,29 @@ export default function AuthModal({ onClose, onLogin }) {
     }
   }
 
+  async function verifyOTP() {
+    const otp = document.querySelector('input[name="otp"]').value;
+    if (!otp || otp.length !== 6) return setError('Please enter a valid 6-digit OTP');
+    try {
+      const data = await request('/auth/verify-otp', { method: 'POST', body: JSON.stringify({ otp }) });
+      if (data.emailVerified) {
+        localStorage.token = data.token;
+        localStorage.user = JSON.stringify(data.user);
+        onLogin(data.user);
+        setVerificationSent(false);
+        setVerificationEmail('');
+        setOtpRequired(false);
+        setError('');
+        setSignup(false);
+        setSignup(true); // reset the form
+      } else {
+        setError(data.message || 'OTP verification failed.');
+      }
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  }
+
   async function continueWithGoogle() {
     if (!supabase) { setError('Google sign-in is not configured. Add the Supabase frontend variables.'); return; }
     const { error: oauthError } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
@@ -65,6 +90,11 @@ export default function AuthModal({ onClose, onLogin }) {
         <h2>{signup ? 'Create your account' : 'Welcome back'}</h2>
 
         {verificationSent && <p className="verification-notice">We sent a verification link to <strong>{verificationEmail}</strong>. Open it to verify your email, then log in. The link expires in 24 hours.</p>}
+{verificationSent && otpRequired && <>
+  <p className="verification-notice">We sent a 6-digit OTP to <strong>{verificationEmail}</strong>. Enter the OTP below to complete registration.</p>
+  <input type="text" name="otp" maxlength="6" placeholder="Enter OTP" required />
+  <button className="primary full" onClick={() => verifyOTP()}>Verify OTP</button>
+</>}
 
         <form className="form" onSubmit={submit}>
           {signup && <label>Name<input name="name" required minLength="2" maxLength="120" pattern="[A-Za-zÀ-ÖØ-öø-ÿ .'-]+" title="Use 2 to 120 letters, spaces, apostrophes, periods, or hyphens." autoComplete="name" /></label>}
