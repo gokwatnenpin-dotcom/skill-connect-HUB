@@ -38,9 +38,10 @@ export default function AuthModal({ onClose, onLogin }) {
         onLogin(data.user);
       }
     } catch (requestError) {
-      setError(requestError.message);
+      setError(requestError.message || 'Something went wrong. Please try again.');
       setSuspended(requestError.code === 'ACCOUNT_SUSPENDED');
       if (requestError.code === 'EMAIL_NOT_VERIFIED') setVerificationEmail(String(form.get('email') || '').trim());
+      if (requestError.code === 'VALIDATION_ERROR') setError(requestError.message || 'Validation failed. Please check your inputs.');
     }
   }
 
