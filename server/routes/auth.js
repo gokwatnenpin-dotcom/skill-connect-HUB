@@ -90,20 +90,19 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
 
   router.post('/supabase', authLimiter, async (req, res) => {
     try {
-      const { accessToken, role } = req.body;
-      if (!accessToken || (role !== undefined && !['customer', 'artisan'].includes(role))) return res.status(400).json({ message: 'Supabase session is required.' });
+      const { accessToken } = req.body;
+      if (!accessToken) return res.status(400).json({ message: 'Supabase session is required.' });
       const identity = await getSupabaseUser(accessToken);
       if (!identity?.id || !identity.email) return res.status(401).json({ message: 'Supabase sign-in could not be verified.' });
       let result = await pool.query('SELECT * FROM users WHERE google_sub = $1 OR email = LOWER($2) LIMIT 1', [identity.id, identity.email]);
       let user = result.rows[0];
       if (!user) {
-        if (!role) return res.json({ setupRequired: true, identity: { email: identity.email, name: identity.user_metadata?.full_name || identity.email.split('@')[0] } });
-        const { salt, hash } = hashPassword(newToken());
-        user = (await pool.query('INSERT INTO users (name, email, password_hash, password_salt, role, google_sub, email_verified, phone_verified, accepted_terms, accepted_terms_at, accepted_terms_version) VALUES ($1, LOWER($2), $3, $4, $5, $6, TRUE, TRUE, TRUE, NOW(), $7) RETURNING *', [identity.user_metadata?.full_name || identity.email.split('@')[0], identity.email, hash, salt, role, identity.id, '2026-11-24'])).rows[0];
+        return res.json({ setupRequired: true, identity: { email: identity.email, name: identity.user_metadata?.full_name || identity.email.split('@')[0] } });
       } else if (!user.google_sub) {
         user = (await pool.query('UPDATE users SET google_sub = $1, email_verified = TRUE WHERE id = $2 RETURNING *', [identity.id, user.id])).rows[0];
-      } else if (!user.role && role) {
-        user = (await pool.query('UPDATE users SET role = $1 WHERE id = $2 RETURNING *', [role, user.id])).rows[0];
+      }
+      if (!user.role) {
+        user = (await pool.query('UPDATE users SET role = $1 WHERE id = $2 RETURNING *', ['customer', user.id])).rows[0];
       }
       if (user.suspended) return suspendedResponse(res, user);
       const session = newToken();
