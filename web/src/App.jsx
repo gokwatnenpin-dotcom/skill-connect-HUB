@@ -20,41 +20,31 @@ export default function App() {
   const [profileImage, setProfileImage] = useState('');
   const [route, setRoute] = useState(window.location.hash.slice(1) || 'home');
   const [authOpen, setAuthOpen] = useState(false);
-  const [authLoading, setAuthLoading] = useState(false);
   const [googleSetup, setGoogleSetup] = useState(null);
   const [cookieNotice, setCookieNotice] = useState(() => !document.cookie.split('; ').some((item) => item.startsWith('sch_cookie_notice=') || item.startsWith('scl_cookie_notice=')));
+  const [initialAuth, setInitialAuth] = useState(true);
 
   useEffect(() => {
     const onHashChange = () => setRoute(window.location.hash.slice(1) || 'home');
     window.addEventListener('hashchange', onHashChange);
 
-    if (localStorage.token) {
-      try {
-        const cachedUser = JSON.parse(localStorage.user || 'null');
-        if (cachedUser?.id && cachedUser?.role) setUser(cachedUser);
-      } catch { localStorage.removeItem('user'); }
-      request('/me')
-        .then((data) => { setUser(data.user); localStorage.user = JSON.stringify(data.user); setProfileImage(data.artisan?.image_url || ''); })
-        .catch((error) => {
-          if (error.code !== 'SESSION_EXPIRED' && error.status !== 401) { localStorage.removeItem('token'); localStorage.removeItem('user'); }
-          setUser(null);
-        })
-        .finally(() => setAuthLoading(false));
-    } else if (supabase) {
-      setAuthLoading(true);
-      supabase.auth.getSession().then(async ({ data }) => {
-        const accessToken = data.session?.access_token;
-        if (!accessToken) { setAuthLoading(false); return; }
+    // Only check auth on initial mount (once), NOT on hashchange
+    const mountedAt = Date.now();
+    const initCheck = setTimeout(async () => {
+      if (localStorage.token) {
         try {
-          const result = await request('/auth/supabase', { method: 'POST', body: JSON.stringify({ accessToken }) });
-          if (result.setupRequired) setGoogleSetup({ accessToken, identity: result.identity });
-          else { localStorage.token = result.token; localStorage.user = JSON.stringify(result.user); setUser(result.user); }
-        } catch (error) { console.error('Supabase sign-in exchange failed:', error.message); }
-        finally { setAuthLoading(false); }
-      });
-    }
+          const cachedUser = JSON.parse(localStorage.user || 'null');
+          if (cachedUser?.id && cachedUser?.role) setUser(cachedUser);
+          await request('/me');
+        } catch { /* keep existing session */ }
+      }
+      setInitialAuth(false);
+    }, 1500);
 
-    return () => window.removeEventListener('hashchange', onHashChange);
+    return () => {
+      clearTimeout(initCheck);
+      window.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 
   function logout() {
@@ -91,7 +81,7 @@ export default function App() {
         </div>
       </header>
 
-      {authLoading && <div className="auth-loading" role="status"><div className="auth-loading-card"><span className="loading-dot" />Signing you in securely…</div></div>}
+      
 
       <AppErrorBoundary route={route}>
       <Suspense fallback={<main className="container content"><p>Loading page…</p></main>}>
