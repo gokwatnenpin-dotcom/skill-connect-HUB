@@ -78,7 +78,7 @@ export default function AuthModal({ onClose, onLogin }) {
               <option value="artisan">Artisan</option>
             </select>
           </label>
-          {signup && <label className="terms-accept"><input name="acceptedTerms" type="checkbox" required onClick={(e) => e.stopPropagation()} /> <span>I have read and agree to the <a href="#" onClick={(e) => { e.preventDefault(); e.stopPropagation(); }} target="_blank" rel="noreferrer">Terms and Conditions</a>.</span></label>}
+          {signup && <label className="terms-accept"><input name="acceptedTerms" type="checkbox" required onClick={(e) => e.stopPropagation()} /> <span>I have read and agree to the <a href="#terms" target="_blank" rel="noreferrer">Terms and Conditions</a>.</span></label>}
           <button className="primary full">{signup ? 'Create account' : 'Log in'}</button>
         </form>
 
