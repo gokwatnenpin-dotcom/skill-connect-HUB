@@ -77,12 +77,6 @@ export default function AuthModal({ onClose, onLogin }) {
     }
   }
 
-  async function continueWithGoogle(userType) {
-    if (!supabase) { setError('Google sign-in is not configured. Add the Supabase frontend variables.'); return; }
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
-    if (oauthError) setError(oauthError.message);
-  }
-
   return (
     <div className="backdrop">
       <div className="modal">
@@ -128,10 +122,6 @@ export default function AuthModal({ onClose, onLogin }) {
         <button className="link switch" onClick={() => { setSignup(!signup); setError(''); }}>
           {signup ? 'Already have an account? Log in' : 'Create an account'}
         </button>
-
-        <div className="admin-login-link">
-          <a href="#">Admin? Login here</a>
-        </div>
       </div>
     </div>
   );
