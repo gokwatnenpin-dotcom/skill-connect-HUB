@@ -196,7 +196,7 @@ export default function Terms() {
       <li>For urgent safety concerns: Contact the appropriate local emergency service.</li>
     </ul>
     <p>We will aim to respond to all legitimate complaints within 5 business days. For more complex issues, the response time may be longer.</p>
-    <p><strong>Support email:</strong> skskillconnecthub26@gmail.com</p>
+    <p><strong>Support email:</strong> skillconnecthub26@gmail.com</p>
 
     <hr className="section-divider" />
 
