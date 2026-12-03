@@ -1,4 +1,4 @@
-const effectiveDate = '24 November 2026';
+const effectiveDate = '3 December 2026';
 
 export default function Terms() {
   return <main className="container content terms-page">
