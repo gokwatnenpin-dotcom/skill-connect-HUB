@@ -56,8 +56,13 @@ export default function AuthModal({ onClose, onLogin }) {
 
   async function continueWithGoogle(role) {
     if (!supabase) { setError('Google sign-in is not configured. Add the Supabase frontend variables.'); return; }
+    setError(''); // Clear any previous error
     const { error: oauthError } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: window.location.origin } });
-    if (oauthError) setError(oauthError.message);
+    if (oauthError) { setError(oauthError.message); return; }
+    // Google OAuth will redirect - user should be logged in after redirect
+    setTimeout(() => {
+      if (!localStorage.token) setError('Google sign-in completed but session not found. Try again.');
+    }, 3000);
   }
 
   async function verifyOTP() {
@@ -144,6 +149,7 @@ export default function AuthModal({ onClose, onLogin }) {
 
         {suspended && <p className="error"><strong>Account suspended</strong><br />{error}</p>}
         {!suspended && error && <p className="error">{error}</p>}
+        {!suspended && !error && otpRequired && <p className="info">We sent a 6-digit OTP to your email. Enter it to verify.</p>}
         {verificationEmail && !verificationSent && <button type="button" className="link full" onClick={resendVerification}>Resend verification email</button>}
         {verificationSent && <button type="button" className="link full" onClick={resendVerification}>Send another verification link</button>}
         <div className="or-continue">
