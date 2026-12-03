@@ -27,21 +27,41 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
     if (!mailer) return res.status(503).json({ message: 'Email verification is not configured. Add BREVO_API_KEY and BREVO_SENDER_EMAIL to the backend environment.' });
     try {
       const { salt, hash } = hashPassword(password);
-      const result = await pool.query('INSERT INTO users (name, email, password_hash, password_salt, role, email_verified, phone_verified, accepted_terms, accepted_terms_at, accepted_terms_version) VALUES ($1, $2, $3, $4, $5, FALSE, TRUE, TRUE, NOW(), $6) RETURNING *', [name.trim(), normalizeEmail(email), hash, salt, role, '2026-11-24']);
+      const otp = Math.floor(100000 + Math.random() * 90000); // 6-digit OTP
+      const otpExpiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
+      const result = await pool.query('INSERT INTO users (name, email, password_hash, password_salt, role, email_verified, phone_verified, accepted_terms, accepted_terms_at, accepted_terms_version, otp_code, otp_expires_at) VALUES ($1, $2, $3, $4, $5, FALSE, TRUE, TRUE, NOW(), $6, $7, $8) RETURNING *', [name.trim(), normalizeEmail(email), hash, salt, role, '2026-11-24', otp, otpExpiresAt]);
       try {
         await makeVerification(result.rows[0]);
       } catch (error) {
         console.error(`Verification email delivery failed for user ${result.rows[0].id}: ${error.message}`);
         return res.status(502).json({ message: 'Your account was created, but the verification email could not be sent. Check the email address or request another verification email.' });
       }
-      res.status(201).json({ verificationRequired: true, email: result.rows[0].email, message: 'Check your email for a verification link. It expires in 24 hours.' });
+      // Send OTP email
+      const otpUrl = `${process.env.PUBLIC_API_URL || 'http://localhost:5000'}/api/auth/verify-otp?token=${result.rows[0].otp_code}`;
+      await sendVerificationEmail(mailer, { to: user.email, name: user.name, url: otpUrl });
+      res.status(201).json({ verificationRequired: true, email: result.rows[0].email, otpRequired: true, message: 'Check your email for a verification link and 6-digit OTP. It expires in 24 hours.' });
     } catch (error) {
       res.status(error.code === '23505' ? 409 : 500).json({ message: error.code === '23505' ? 'That email is already registered.' : databaseMessage(error) });
     }
   });
 
 
-  router.post('/resend-verification', authLimiter, async (req, res) => {
+  router.post('/verify-otp', authLimiter, async (req, res) => {
+    const { token } = req.body;
+    if (!token) return res.status(400).json({ message: 'OTP token required.' });
+    const user = await pool.query('SELECT id, email, otp_code, otp_expires_at FROM users WHERE otp_code = $1', [token]);
+    if (!user.rows.length) return res.status(400).json({ message: 'Invalid or expired OTP.' });
+    const userData = user.rows[0];
+    if (userData.otp_expires_at < new Date()) return res.status(400).json({ message: 'OTP has expired.' });
+    // Verify OTP and mark user as email verified
+    await pool.query('UPDATE users SET email_verified = TRUE, otp_code = NULL, otp_expires_at = NULL WHERE id = $1', [userData.id]);
+    // Create session for the user
+    const session = newToken();
+    await pool.query("INSERT INTO sessions (user_id, token, expires_at) VALUES ($1, $2, NOW() + INTERVAL '90 days')", [userData.id, session]);
+    res.json({ token: session, user: publicUser(userData), emailVerified: true });
+});
+
+router.post('/resend-verification', authLimiter, async (req, res) => {
     const email = normalizeEmail(req.body.email || '');
     const validationError = validateEmail(email);
     if (validationError) return res.status(400).json({ message: validationError });

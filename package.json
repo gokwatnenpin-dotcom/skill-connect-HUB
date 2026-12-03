@@ -8,7 +8,8 @@
     "build": "npm install --prefix web --include=dev && npm run build --prefix web",
     "start": "node server/index.js",
     "db:setup": "node scripts/setup-database.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "seed": "node scripts/seed.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.0",

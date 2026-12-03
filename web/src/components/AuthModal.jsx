@@ -11,6 +11,7 @@ export default function AuthModal({ onClose, onLogin }) {
   const [showPassword, setShowPassword] = useState(false);
   const [suspended, setSuspended] = useState(false);
   const [otpRequired, setOtpRequired] = useState(false);
+  const [role, setRole] = useState('customer');
 
   async function submit(event) {
     event.preventDefault();
@@ -24,7 +25,7 @@ export default function AuthModal({ onClose, onLogin }) {
           name: form.get('name'),
           email: form.get('email'),
           password: form.get('password'),
-          ...(signup ? { role: 'customer' } : {}),
+          ...(signup ? { role } : {}),
           acceptedTerms: form.get('acceptedTerms') === 'on',
         }),
       });
@@ -90,11 +91,16 @@ export default function AuthModal({ onClose, onLogin }) {
         <h2>{signup ? 'Create your account' : 'Welcome back'}</h2>
 
         {verificationSent && <p className="verification-notice">We sent a verification link to <strong>{verificationEmail}</strong>. Open it to verify your email, then log in. The link expires in 24 hours.</p>}
-{verificationSent && otpRequired && <>
+        {verificationSent && otpRequired && <>
   <p className="verification-notice">We sent a 6-digit OTP to <strong>{verificationEmail}</strong>. Enter the OTP below to complete registration.</p>
   <input type="text" name="otp" maxlength="6" placeholder="Enter OTP" required />
   <button className="primary full" onClick={() => verifyOTP()}>Verify OTP</button>
 </>}
+{signup && !verificationSent && <div className="role-selection">
+  <p className="role-label">I'm signing up as a</p>
+  <label className="role-radio"><input type="radio" name="role" value="customer" checked={role === 'customer'} onClick={() => setRole('customer')} /> Customer</label>
+  <label className="role-radio"><input type="radio" name="role" value="artisan" checked={role === 'artisan'} onClick={() => setRole('artisan')} /> Artisan</label>
+</div>}
 
         <form className="form" onSubmit={submit}>
           {signup && <label>Name<input name="name" required minLength="2" maxLength="120" pattern="[A-Za-zÀ-ÖØ-öø-ÿ .'-]+" title="Use 2 to 120 letters, spaces, apostrophes, periods, or hyphens." autoComplete="name" /></label>}
