@@ -15,6 +15,7 @@ const Orders = lazy(() => import('./pages/Orders.jsx'));
 const ProductPage = lazy(() => import('./pages/ProductPage.jsx'));
 const Rules = lazy(() => import('./pages/Rules.jsx'));
 const Terms = lazy(() => import('./pages/Terms.jsx'));
+const Complaints = lazy(() => import('./pages/Complaints.jsx'));
 
 export default function App() {
   const [user, setUser] = useState(null);
@@ -184,6 +185,7 @@ export default function App() {
           {route === 'admin' && <AdminPage user={user} />}
           {route === 'rules' && <Rules />}
           {route === 'terms' && <Terms />}
+          {route === 'complaints' && <Complaints />}
           {route.startsWith('artisan/') && <ArtisanPage id={route.split('/')[1]} user={user} askLogin={askLogin} />}
           {route.startsWith('product/') && <ProductPage id={route.split('/')[1]} user={user} askLogin={askLogin} />}
         </Suspense>

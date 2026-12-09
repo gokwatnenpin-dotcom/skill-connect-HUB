@@ -1,3 +1,5 @@
+import { isValidLocation } from '../../data/nigeriaLocations.js';
+
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const namePattern = /^[\p{L}\p{M}][\p{L}\p{M} .'-]*$/u;
 const idPattern = /^\d{11}$/;
@@ -102,4 +104,3 @@ export function validateVerification({ idType, idNumber, idPhotoAssetId, selfieA
   if (!/^[\w:/.-]{1,255}$/.test(stringValue(idPhotoAssetId)) || !/^[\w:/.-]{1,255}$/.test(stringValue(selfieAssetId))) return 'Upload a valid ID photo and selfie.';
   return null;
 }
-import { isValidLocation } from '../../data/nigeriaLocations.js';

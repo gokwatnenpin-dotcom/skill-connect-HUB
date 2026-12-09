@@ -288,24 +288,35 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
   router.post('/complaints', authLimiter, async (req, res) => {
     try {
       const { orderId, type, description } = req.body;
-      if (!orderId || !description || !['customer', 'artisan'].includes(type)) {
-        return res.status(400).json({ message: 'Invalid complaint data.' });
+      const descriptionText = typeof description === 'string' ? description.trim() : '';
+      const parsedOrderId = Number(orderId);
+      if (!Number.isInteger(parsedOrderId) || parsedOrderId <= 0 || !['customer', 'artisan'].includes(type) || descriptionText.length < 10 || descriptionText.length > 4000) {
+        return res.status(400).json({ message: 'Enter a valid order and describe the problem in 10 to 4,000 characters.' });
       }
 
       const authHeader = req.headers.authorization || '';
-      let userId = null;
-      if (authHeader.startsWith('Bearer ')) {
-        const token = authHeader.slice(7);
-        const userResult = await pool.query(
-          `SELECT u.id
-           FROM sessions s
-           JOIN users u ON u.id = s.user_id
-           WHERE s.token = $1 AND s.expires_at > NOW()
-           LIMIT 1`,
-          [token],
-        );
-        if (userResult.rows[0]) userId = userResult.rows[0].id;
-      }
+      if (!authHeader.startsWith('Bearer ')) return res.status(401).json({ message: 'Please log in.' });
+      const userResult = await pool.query(
+        `SELECT u.id, u.role, u.email, u.name
+         FROM sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.token = $1 AND s.expires_at > NOW() AND u.suspended = FALSE AND u.deletion_requested_at IS NULL
+         LIMIT 1`,
+        [authHeader.slice(7)],
+      );
+      const user = userResult.rows[0];
+      if (!user) return res.status(401).json({ message: 'Your session has expired.' });
+      if (user.role !== type) return res.status(400).json({ message: 'Complaint type must match your account.' });
+
+      const order = (await pool.query(
+        `SELECT o.id
+         FROM orders o
+         JOIN artisans a ON a.id = o.artisan_id
+         WHERE o.id = $1 AND (o.customer_id = $2 OR a.user_id = $2)
+         LIMIT 1`,
+        [parsedOrderId, user.id],
+      )).rows[0];
+      if (!order) return res.status(404).json({ message: 'Order not found.' });
 
       const adminEmail = process.env.ADMIN_EMAIL || 'admin@skillconnect-labs.com';
       if (!mailer) return res.status(503).json({ message: 'Email not configured. Add BREVO_API_KEY and BREVO_SENDER_EMAIL.' });
@@ -314,8 +325,8 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
 
       queueEmail(() => mailer.sendMail({
         to: adminEmail,
-        subject: `SkillConnect-LABS Complaint - ${type === 'customer' ? 'Customer' : 'Artisan'} - Order ${orderId}`,
-        text: `Complaint Submission\n====================\nType: ${type}\nOrder ID: ${orderId}\nSubmitted by User ID: ${userId || 'unknown'}\nDescription: ${description}\nSubmitted at: ${new Date().toISOString()}\n`,
+        subject: `SkillConnect-LABS Complaint - ${type === 'customer' ? 'Customer' : 'Artisan'} - Order ${parsedOrderId}`,
+        text: `Complaint Submission\n====================\nType: ${type}\nOrder ID: ${parsedOrderId}\nSubmitted by: ${user.name} <${user.email}> (user ${user.id})\nDescription: ${descriptionText}\nSubmitted at: ${new Date().toISOString()}\n`,
       }));
     } catch (error) {
       console.error('Complaint submission error:', error);
