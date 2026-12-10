@@ -196,11 +196,12 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
         [req.body.email || ''],
       )).rows[0];
 
-      const passwordOk = user
-        ? await validPassword(req.body.password || '', user.password_salt, user.password_hash)
-        : false;
-      if (!user || !passwordOk) {
-        return res.status(401).json({ message: 'Email or password is incorrect.' });
+      if (!user) {
+        return res.status(401).json({ code: 'ACCOUNT_NOT_FOUND', message: 'No account found with that email. Please sign up first.' });
+      }
+      const passwordOk = await validPassword(req.body.password || '', user.password_salt, user.password_hash);
+      if (!passwordOk) {
+        return res.status(401).json({ message: 'Password is incorrect.' });
       }
       if (!user.email_verified) {
         return res.status(403).json({
@@ -228,9 +229,19 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
         return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'You must accept the Terms and Conditions to register.' });
       }
 
-      const identity = await getSupabaseUser(accessToken);
-      if (!identity?.id || !identity.email) {
-        return res.status(401).json({ message: 'Supabase sign-in could not be verified.' });
+      let identity;
+      try {
+        identity = await getSupabaseUser(accessToken);
+      } catch (supabaseError) {
+        console.error('Supabase token verification failed:', supabaseError.message);
+        return res.status(401).json({ message: 'Google sign-in token is invalid or expired. Please try signing in again.' });
+      }
+
+      if (!identity) {
+        return res.status(503).json({ message: 'Google sign-in is not configured on this server. Contact support.' });
+      }
+      if (!identity.id || !identity.email) {
+        return res.status(401).json({ message: 'Google did not return account details. Please try again.' });
       }
 
       const email = String(identity.email).toLowerCase();
@@ -280,8 +291,9 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
 
       const token = await createSession(user.id);
       res.json({ token, user: publicUser(user) });
-    } catch {
-      res.status(401).json({ message: 'Google sign-in could not be verified.' });
+    } catch (error) {
+      console.error('Google sign-in error:', error.message);
+      if (!res.headersSent) res.status(500).json({ message: databaseMessage(error) });
     }
   });
 

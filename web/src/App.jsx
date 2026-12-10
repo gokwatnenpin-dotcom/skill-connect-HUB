@@ -53,11 +53,25 @@ export default function App() {
         body.role = storedRole;
         body.acceptedTerms = true;
       }
-      const result = await request('/auth/supabase', {
-        method: 'POST',
-        body: JSON.stringify(body),
-        timeout: 12000,
-      });
+
+      let result;
+      try {
+        result = await request('/auth/supabase', {
+          method: 'POST',
+          body: JSON.stringify(body),
+          timeout: 12000,
+        });
+      } catch (error) {
+        // Sign-out the dangling Supabase session so the user can try again cleanly.
+        supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
+        if (!cancelled) {
+          setAuthOpen(true);
+          // The error will surface through the normal auth modal on next attempt.
+          console.error('Google sign-in exchange failed:', error.message);
+        }
+        return;
+      }
+
       if (cancelled) return;
 
       // Clear Supabase session so refresh does not re-exchange endlessly.
@@ -111,8 +125,6 @@ export default function App() {
         }
         try {
           await finishGoogleSession(accessToken);
-        } catch (error) {
-          console.error('Supabase sign-in exchange failed:', error.message);
         } finally {
           if (!cancelled) setAuthLoading(false);
         }

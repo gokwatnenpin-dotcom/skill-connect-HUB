@@ -80,7 +80,12 @@ export default function AuthModal({ onClose, onLogin }) {
       localStorage.token = data.token;
       onLogin(data.user);
     } catch (requestError) {
-      setError(requestError.message || 'Something went wrong. Please try again.');
+      if (requestError.code === 'ACCOUNT_NOT_FOUND') {
+        setError('No account found with that email.');
+        setInfo('SWITCH_TO_SIGNUP');
+      } else {
+        setError(requestError.message || 'Something went wrong. Please try again.');
+      }
       setSuspended(requestError.code === 'ACCOUNT_SUSPENDED');
       if (requestError.code === 'EMAIL_NOT_VERIFIED') {
         startOtpStep(String(form.get('email') || '').trim(), 'Verify your email with the OTP to continue.');
@@ -315,8 +320,14 @@ export default function AuthModal({ onClose, onLogin }) {
               )}
 
               {suspended && <p className="error" role="alert"><strong>Account suspended</strong><br />{error}</p>}
-              {!suspended && error && <p className="error" role="alert">{error}</p>}
-              {info && !error && <p className="success">{info}</p>}
+              {!suspended && error && (
+                <p className="error" role="alert">
+                  {error}{info === 'SWITCH_TO_SIGNUP' && (
+                    <> — <button type="button" className="link" onClick={() => switchMode(true)}>Sign up instead</button></>
+                  )}
+                </p>
+              )}
+              {info && info !== 'SWITCH_TO_SIGNUP' && !error && <p className="success">{info}</p>}
 
               <button className="primary full" type="submit" disabled={busy}>
                 {busy ? 'Please wait…' : signup ? 'Create account' : 'Log in'}
