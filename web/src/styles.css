@@ -26,8 +26,17 @@
   input, select, textarea { @apply max-w-full; }
 }
 
+/* Page container. Kept unlayered so Tailwind's generated `.container`
+   utility (which has no side padding) cannot override it. */
+.container {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  padding-left: max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-left));
+  padding-right: max(clamp(1rem, 4vw, 2rem), env(safe-area-inset-right));
+}
+
 @layer components {
-  .container { @apply mx-auto w-[calc(100%-2rem)] max-w-7xl; }
   header { @apply relative z-30 border-b border-stone bg-white; }
   .nav { @apply flex min-h-[70px] items-center justify-between gap-4; }
   .logo { @apply text-xl font-black tracking-[-.05em] no-underline; }
