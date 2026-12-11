@@ -38,7 +38,7 @@ export default function Home() {
           <label>State<select value={filters.state} onChange={(event) => setFilters({ ...filters, state: event.target.value, area: '' })}><option value="">All states</option>{NIGERIAN_STATES.map((state) => <option key={state} value={state}>{state === 'Federal Capital Territory' ? 'FCT (Abuja)' : state}</option>)}</select></label>
           <label>Area / LGA<select value={filters.area} disabled={!filters.state} onChange={(event) => setFilters({ ...filters, area: event.target.value })}><option value="">{filters.state ? 'All areas in selected state' : 'Choose a state first'}</option>{(AREAS_BY_STATE[filters.state] || []).map((area) => <option key={area} value={area}>{area}</option>)}</select></label>
           <label>Sort<select value={sort} onChange={(event) => setSort(event.target.value)}><option value="">Newest</option><option value="top">Top rated</option></select></label>
-          <button className="primary">Search</button>
+          <button className="primary sm:col-span-2 lg:col-span-1">Search</button>
         </form>
       </section>
       <section className="container content">

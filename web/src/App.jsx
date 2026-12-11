@@ -23,11 +23,15 @@ export default function App() {
   const [route, setRoute] = useState(window.location.hash.slice(1) || 'home');
   const [authOpen, setAuthOpen] = useState(false);
   const [authLoading, setAuthLoading] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [googleSetup, setGoogleSetup] = useState(null);
   const [cookieNotice, setCookieNotice] = useState(() => !document.cookie.split('; ').some((item) => item.startsWith('sch_cookie_notice=') || item.startsWith('scl_cookie_notice=')));
 
   useEffect(() => {
-    const onHashChange = () => setRoute(window.location.hash.slice(1) || 'home');
+    const onHashChange = () => {
+      setRoute(window.location.hash.slice(1) || 'home');
+      setMenuOpen(false);
+    };
     window.addEventListener('hashchange', onHashChange);
 
     let cancelled = false;
@@ -148,7 +152,10 @@ export default function App() {
     go('home');
   }
 
-  const askLogin = () => setAuthOpen(true);
+  const askLogin = () => {
+    setMenuOpen(false);
+    setAuthOpen(true);
+  };
 
   function handleLogin(nextUser) {
     localStorage.user = JSON.stringify(nextUser);
@@ -166,8 +173,18 @@ export default function App() {
     <>
       <header>
         <div className="container nav">
-          <a className="logo" href="#home"><Logo /></a>
-          <nav>
+          <a className="logo" href="#home" aria-label="SkillConnect-LABS home" onClick={() => setMenuOpen(false)}><Logo /></a>
+          <button
+            type="button"
+            className="nav-toggle"
+            aria-label={menuOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={menuOpen}
+            aria-controls="site-nav"
+            onClick={() => setMenuOpen((open) => !open)}
+          >
+            <span aria-hidden="true">{menuOpen ? '×' : '☰'}</span>
+          </button>
+          <nav id="site-nav" className={menuOpen ? 'open' : ''} onClick={() => setMenuOpen(false)}>
             {user ? (
               <>
                 <a href="#profile" className="profile-nav">{profileImage ? <img src={profileImage} alt="" /> : <span className="profile-initial">{user.name?.charAt(0)?.toUpperCase()}</span>}<span>Profile</span></a>

@@ -72,6 +72,7 @@ export default function Chat({ id, conversation, user }) {
   return (
     <section className="chat">
       <div className="chat-head">
+        <a className="chat-back" href="#inbox">← All messages</a>
         <strong>{user.role === 'artisan' ? conversation.customerName : conversation.artisanName}</strong>
         {user.role === 'artisan' && <small>{conversation.newCustomer ? 'New customer' : `${conversation.customerCompletedOrders} completed orders · ${conversation.customerStrikes} strikes`}</small>}
         <small>Direct conversation · Refreshes automatically</small>
