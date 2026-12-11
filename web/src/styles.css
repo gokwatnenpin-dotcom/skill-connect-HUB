@@ -106,6 +106,9 @@
   .google-button svg { @apply h-5 w-5 text-charcoal; }
   .google-hint { @apply mt-2 mb-1 text-center text-xs text-slate; }
   .verification-notice { @apply my-1 rounded-lg border border-success/20 bg-[#EAF4EC] p-3 text-sm leading-6 text-charcoal; }
+  .auth-notice { @apply my-1 grid gap-2.5 rounded-lg border border-stone bg-cream p-3 text-sm leading-6 text-charcoal; }
+  .auth-notice p { @apply m-0; }
+  .auth-notice .secondary { @apply justify-self-start px-3.5 py-2.5; }
   .auth-loading { @apply fixed inset-0 z-50 grid place-items-center bg-charcoal/30 p-4; }
   .auth-loading-card { @apply flex items-center gap-3 rounded-xl border border-stone bg-white px-5 py-4 font-bold text-charcoal shadow-xl; }
   .loading-dot { @apply h-3 w-3 animate-pulse rounded-full bg-green; }

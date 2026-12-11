@@ -197,7 +197,7 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
       )).rows[0];
 
       if (!user) {
-        return res.status(401).json({ code: 'ACCOUNT_NOT_FOUND', message: 'No account found with that email. Please sign up first.' });
+        return res.status(401).json({ code: 'ACCOUNT_NOT_FOUND', message: 'Account not found. Please sign up instead.' });
       }
       const passwordOk = await validPassword(req.body.password || '', user.password_salt, user.password_hash);
       if (!passwordOk) {

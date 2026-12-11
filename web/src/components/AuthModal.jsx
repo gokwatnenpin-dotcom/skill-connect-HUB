@@ -10,6 +10,7 @@ export default function AuthModal({ onClose, onLogin }) {
   const [signup, setSignup] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [accountNotFound, setAccountNotFound] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState('');
   const [otpStep, setOtpStep] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -43,6 +44,7 @@ export default function AuthModal({ onClose, onLogin }) {
   function clearAlerts() {
     setError('');
     setInfo('');
+    setAccountNotFound(false);
     setSuspended(false);
   }
 
@@ -81,8 +83,7 @@ export default function AuthModal({ onClose, onLogin }) {
       onLogin(data.user);
     } catch (requestError) {
       if (requestError.code === 'ACCOUNT_NOT_FOUND') {
-        setError('No account found with that email.');
-        setInfo('SWITCH_TO_SIGNUP');
+        setAccountNotFound(true);
       } else {
         setError(requestError.message || 'Something went wrong. Please try again.');
       }
@@ -277,16 +278,16 @@ export default function AuthModal({ onClose, onLogin }) {
 
             <form className="form auth-form" onSubmit={submit}>
               {signup && (
-                <label>
+                <label key="name">
                   Name
                   <input ref={firstFieldRef} name="name" required minLength={2} maxLength={120} pattern="[A-Za-zÀ-ÖØ-öø-ÿ .'-]+" title="Use 2 to 120 letters, spaces, apostrophes, periods, or hyphens." autoComplete="name" />
                 </label>
               )}
-              <label>
+              <label key="email">
                 Email
                 <input ref={signup ? undefined : firstFieldRef} name="email" type="email" required maxLength={254} autoComplete="email" />
               </label>
-              <label>
+              <label key="password">
                 Password
                 <span className="password-control">
                   <input
@@ -319,15 +320,15 @@ export default function AuthModal({ onClose, onLogin }) {
                 </label>
               )}
 
-              {suspended && <p className="error" role="alert"><strong>Account suspended</strong><br />{error}</p>}
-              {!suspended && error && (
-                <p className="error" role="alert">
-                  {error}{info === 'SWITCH_TO_SIGNUP' && (
-                    <> — <button type="button" className="link" onClick={() => switchMode(true)}>Sign up instead</button></>
-                  )}
-                </p>
+              {accountNotFound && (
+                <div className="auth-notice" role="status">
+                  <p><strong>Account not found.</strong> That email is not registered yet.</p>
+                  <button type="button" className="secondary small" onClick={() => switchMode(true)}>Sign up instead</button>
+                </div>
               )}
-              {info && info !== 'SWITCH_TO_SIGNUP' && !error && <p className="success">{info}</p>}
+              {suspended && <p className="error" role="alert"><strong>Account suspended</strong><br />{error}</p>}
+              {!suspended && error && <p className="error" role="alert">{error}</p>}
+              {info && !error && <p className="success">{info}</p>}
 
               <button className="primary full" type="submit" disabled={busy}>
                 {busy ? 'Please wait…' : signup ? 'Create account' : 'Log in'}
