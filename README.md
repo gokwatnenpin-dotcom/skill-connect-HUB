@@ -43,6 +43,12 @@ npm run db:check
 npm run db:setup
 ```
 
+Or, after copying the Neon connection string, let the helper write it to `server/.env` for you:
+
+```bash
+npm run db:use
+```
+
 4. Restart the backend (`npm run dev`) and reload the site.
 
 Neon requires TLS even in local development. `src/db.js` enables SSL automatically for remote hosts, so `NODE_ENV=development` is fine. Neon free databases pause when idle, so the first connection can take a few seconds; the app retries startup and uses a longer connection timeout. `npm run db:check` prints which env file supplied `DATABASE_URL`, the host it is using, whether SSL is on, and whether the tables exist.

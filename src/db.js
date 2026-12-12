@@ -50,10 +50,23 @@ function describeTarget(connectionString) {
   }
 }
 
+// pg reads `sslmode` from the URL and prints a deprecation warning about future
+// semantics. We set `ssl` explicitly above, so drop that one parameter before
+// handing the URL to pg. Other options (channel_binding, options, etc.) stay.
+function connectionStringForPg(connectionString) {
+  try {
+    const url = new URL(connectionString);
+    url.searchParams.delete('sslmode');
+    return url.toString();
+  } catch {
+    return connectionString;
+  }
+}
+
 export const databaseTarget = describeTarget(DATABASE_URL);
 
 export const pool = new Pool({
-  connectionString: DATABASE_URL,
+  connectionString: connectionStringForPg(DATABASE_URL),
   ssl: sslConfig(DATABASE_URL),
   max: Number(process.env.PG_POOL_MAX || 10),
   // Neon free databases pause when idle. Waking them can take longer than the
