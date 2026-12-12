@@ -25,6 +25,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [googleSetup, setGoogleSetup] = useState(null);
+  const [googleAuthError, setGoogleAuthError] = useState('');
   const [cookieNotice, setCookieNotice] = useState(() => !document.cookie.split('; ').some((item) => item.startsWith('sch_cookie_notice=') || item.startsWith('scl_cookie_notice=')));
 
   useEffect(() => {
@@ -70,7 +71,7 @@ export default function App() {
         supabase?.auth.signOut({ scope: 'local' }).catch(() => {});
         if (!cancelled) {
           setAuthOpen(true);
-          // The error will surface through the normal auth modal on next attempt.
+          setGoogleAuthError(error.message || 'Google sign-in could not be completed. Please try again.');
           console.error('Google sign-in exchange failed:', error.message);
         }
         return;
@@ -121,18 +122,23 @@ export default function App() {
         });
     } else if (supabase) {
       setAuthLoading(true);
-      supabase.auth.getSession().then(async ({ data }) => {
-        const accessToken = data.session?.access_token;
-        if (!accessToken) {
-          if (!cancelled) setAuthLoading(false);
-          return;
-        }
-        try {
+      supabase.auth.getSession()
+        .then(async ({ data, error }) => {
+          if (error) throw error;
+          const accessToken = data.session?.access_token;
+          if (!accessToken) return;
           await finishGoogleSession(accessToken);
-        } finally {
+        })
+        .catch((error) => {
+          supabase.auth.signOut({ scope: 'local' }).catch(() => {});
+          if (!cancelled) {
+            setAuthOpen(true);
+            setGoogleAuthError(error.message || 'Google sign-in could not be completed. Please try again.');
+          }
+        })
+        .finally(() => {
           if (!cancelled) setAuthLoading(false);
-        }
-      });
+        });
     }
 
     return () => {
@@ -154,6 +160,7 @@ export default function App() {
 
   const askLogin = () => {
     setMenuOpen(false);
+    setGoogleAuthError('');
     setAuthOpen(true);
   };
 
@@ -223,6 +230,7 @@ export default function App() {
       {authOpen && (
         <Suspense fallback={null}>
           <AuthModal
+            oauthError={googleAuthError}
             onClose={() => setAuthOpen(false)}
             onLogin={(nextUser) => {
               handleLogin(nextUser);

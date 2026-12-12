@@ -93,45 +93,29 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
   router.post('/verify-otp', authLimiter, async (req, res) => {
     const otp = String(req.body.otp || req.body.token || '').trim();
     const email = normalizeEmail(req.body.email || '');
-    if (!/^\d{6}$/.test(otp)) {
-      return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'Enter the 6-digit OTP from your email.' });
+    if (!/^\d{6}$/.test(otp) || !email) {
+      return res.status(400).json({ code: 'VALIDATION_ERROR', message: 'Enter the email address and 6-digit OTP from your email.' });
     }
 
     try {
-      const user = (email
-        ? await pool.query(
-          `SELECT id, name, email, role, otp_expires_at
-           FROM users
-           WHERE email = $1 AND otp_code = $2
-           LIMIT 1`,
-          [email, otp],
-        )
-        : await pool.query(
-          `SELECT id, name, email, role, otp_expires_at
-           FROM users
-           WHERE otp_code = $1
-           LIMIT 1`,
-          [otp],
-        )
-      ).rows[0];
-
-      if (!user) return res.status(400).json({ message: 'Invalid or expired OTP.' });
-      if (!user.otp_expires_at || new Date(user.otp_expires_at) < new Date()) {
-        return res.status(400).json({ message: 'OTP has expired. Request a new code.' });
-      }
-
       const session = newToken();
-      await pool.query(
+      const result = await pool.query(
         `WITH verified AS (
            UPDATE users
            SET email_verified = TRUE, otp_code = NULL, otp_expires_at = NULL
-           WHERE id = $1
-           RETURNING id
+           WHERE email = $1 AND otp_code = $2 AND otp_expires_at > NOW()
+           RETURNING id, name, email, role
+         ), created_session AS (
+           INSERT INTO sessions (user_id, token, expires_at)
+           SELECT id, $3, NOW() + INTERVAL '90 days' FROM verified
+           RETURNING user_id
          )
-         INSERT INTO sessions (user_id, token, expires_at)
-         SELECT id, $2, NOW() + INTERVAL '90 days' FROM verified`,
-        [user.id, session],
+         SELECT verified.id, verified.name, verified.email, verified.role
+         FROM verified JOIN created_session ON created_session.user_id = verified.id`,
+        [email, otp, session],
       );
+      if (!result.rowCount) return res.status(400).json({ message: 'Invalid or expired OTP. Request a new code if needed.' });
+      const user = result.rows[0];
 
       res.json({ token: session, user: publicUser(user), emailVerified: true });
     } catch (error) {
@@ -192,8 +176,8 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
 
     try {
       const user = (await pool.query(
-        `SELECT ${AUTH_USER_COLUMNS} FROM users WHERE email = LOWER($1) LIMIT 1`,
-        [req.body.email || ''],
+        `SELECT ${AUTH_USER_COLUMNS} FROM users WHERE email = $1 LIMIT 1`,
+        [normalizeEmail(req.body.email || '')],
       )).rows[0];
 
       if (!user) {

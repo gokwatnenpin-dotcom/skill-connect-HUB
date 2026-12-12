@@ -4,11 +4,11 @@ import { supabase } from '../supabase.js';
 
 const RESEND_COOLDOWN_SEC = 45;
 
-export default function AuthModal({ onClose, onLogin }) {
+export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
   const titleId = useId();
   const firstFieldRef = useRef(null);
   const [signup, setSignup] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(oauthError);
   const [info, setInfo] = useState('');
   const [accountNotFound, setAccountNotFound] = useState(false);
   const [verificationEmail, setVerificationEmail] = useState('');
