@@ -5,14 +5,14 @@ import compression from 'compression';
 import crypto from 'node:crypto';
 import { promisify } from 'node:util';
 import helmet from 'helmet';
-import { env } from './config/env.js';
+import { env, databaseUrlSource } from './config/env.js';
 import { createMailer } from './services/email.js';
 import { signedPrivateImage } from './services/cloudinary.js';
 import { validateRequest } from './validators/request.js';
 import authRoutes from './routes/auth.js';
 import uploadRoutes from './routes/uploads.js';
 import { runMigrations } from './migrations/index.js';
-import { pool } from '../src/db.js';
+import { pool, databaseTarget } from '../src/db.js';
 import { parseMoneyNaira, parsePositiveId, validateImageUrl, validateMessage, validatePayout, validateProduct, validateProfile, validateReview, validateText, validateVerification } from './validators/input.js';
 
 const app = express();
@@ -45,9 +45,24 @@ const validPassword = async (password, salt, hash) => {
 };
 const newToken = () => crypto.randomBytes(32).toString('hex');
 const publicUser = (user) => ({ id: user.id, name: user.name, email: user.email, role: user.role });
-const databaseMessage = (error) => ['ECONNREFUSED', 'ENOTFOUND', '3D000', '28P01'].includes(error.code) || /password|SASL/i.test(error.message || '')
-  ? (error.code === '28P01' || /password|SASL/i.test(error.message || '') ? 'PostgreSQL credentials are incorrect. Update DATABASE_URL in .env, then load supabase/schema.sql.' : 'PostgreSQL is not available. Start PostgreSQL, create the skillconnect_labs database, and load supabase/schema.sql.')
-  : 'Could not complete the request.';
+const databaseMessage = (error) => {
+  const code = error?.code;
+  const detail = String(error?.message || '');
+  if (code === '28P01' || /password authentication failed|SASL|client password/i.test(detail)) {
+    return 'PostgreSQL rejected the database credentials. Copy the full connection string from Neon into DATABASE_URL in server/.env (or your hosting environment), then restart.';
+  }
+  if (code === '3D000') return 'The database in DATABASE_URL does not exist. Copy the connection string from the Neon dashboard again.';
+  if (code === '42P01' || /relation "?.+"? does not exist/i.test(detail)) {
+    return 'The database is connected but its tables are missing. Run "npm run db:setup" against the Neon database, then restart.';
+  }
+  if (code === '42501') return 'The database user does not have permission for this action. Use the Neon connection string for the database owner.';
+  if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'The database host in DATABASE_URL could not be found. Copy the current connection string from Neon.';
+  if (['ECONNREFUSED', 'ETIMEDOUT', 'ECONNRESET', 'EHOSTUNREACH', 'ENETUNREACH', '57P03'].includes(code) || /timeout|connection terminated/i.test(detail)) {
+    return 'Could not reach the database. Neon free databases pause when idle and can take a few seconds to wake. Check DATABASE_URL and try again.';
+  }
+  if (/self.signed|certificate|SSL|TLS/i.test(detail)) return 'The database TLS/SSL handshake failed. Neon requires SSL; copy the full connection string from Neon.';
+  return 'Could not complete the request.';
+};
 const databaseError = (res, error) => { console.error('Database/API error:', error); return res.status(500).json({ message: databaseMessage(error) }); };
 const adminRequired = (req, res, next) => req.user.role === 'admin' ? next() : res.status(403).json({ message: 'Admin access required.' });
 const encryptionKey = () => crypto.createHash('sha256').update(process.env.VERIFICATION_ENCRYPTION_KEY || process.env.PAYSTACK_SECRET_KEY || 'skillconnect-local-verification-key').digest();
@@ -150,9 +165,19 @@ async function ensureCustomerOrderLimit(customerId, amountKobo) {
   if (open >= maxOpen) throw Object.assign(new Error('This customer has reached the maximum number of open orders.'), { status: 400 });
 }
 
-const health = (_req, res) => res.json({ ok: true, service: 'SkillConnect-LABS API' });
+const health = (_req, res) => res.json({ ok: true, service: 'SkillConnect-LABS API', databaseHost: databaseTarget.host });
 app.get('/health', health);
 app.get('/api/health', health);
+app.get('/api/health/db', async (_req, res) => {
+  const started = Date.now();
+  try {
+    const result = await pool.query('SELECT current_database() AS database, current_user AS "user"');
+    res.json({ ok: true, host: databaseTarget.host, database: result.rows[0].database, user: result.rows[0].user, latencyMs: Date.now() - started });
+  } catch (error) {
+    console.error('Database health check failed:', error.message);
+    res.status(503).json({ ok: false, host: databaseTarget.host, message: databaseMessage(error) });
+  }
+});
 app.use('/api/auth', authRoutes({ pool, hashPassword, validPassword, newToken, publicUser, databaseMessage, mailer }));
 app.use('/api/uploads', uploadRoutes(auth));
 app.get('/api/me', auth, async (req, res) => {
@@ -272,15 +297,27 @@ async function ensureAdmin() { if (!process.env.ADMIN_EMAIL || !process.env.ADMI
 async function anonymizeDueAccounts() { const users = (await pool.query("SELECT id FROM users WHERE deletion_requested_at <= NOW() - INTERVAL '7 days' AND anonymized_at IS NULL AND role <> 'admin'")).rows; for (const user of users) await transaction(async (client) => { const { salt, hash } = await hashPassword(newToken()); await client.query("UPDATE users SET name = 'Deleted user', email = $1, phone = NULL, password_hash = $2, password_salt = $3, email_verified = FALSE, phone_verified = FALSE, anonymized_at = NOW() WHERE id = $4", [`deleted-${user.id}@deleted.invalid`, hash, salt, user.id]); await client.query("UPDATE artisans SET skill = 'Deleted', state = NULL, area = 'Deleted', bio = NULL, image_url = NULL, bank_name = NULL, bank_code = NULL, account_number = NULL, recipient_code = NULL, verification_id_ciphertext = NULL, verification_id_photo_url = NULL, verification_selfie_url = NULL WHERE user_id = $1", [user.id]); await client.query("UPDATE products SET name = 'Deleted product', description = NULL, image_url = 'https://res.cloudinary.com/demo/image/upload/v1/placeholder.png', hidden = TRUE WHERE artisan_id IN (SELECT id FROM artisans WHERE user_id = $1)", [user.id]); await client.query('DELETE FROM sessions WHERE user_id = $1', [user.id]); }); }
 pool.on('error', (error) => console.error(`PostgreSQL pool error: ${error.message}`));
 app.use((error, _req, res, _next) => { console.error(error); res.status(500).json({ message: databaseMessage(error) }); });
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function start() {
-  try {
-    await pool.query('SELECT 1');
-    await runMigrations();
-    await anonymizeDueAccounts();
-    await ensureAdmin();
-    console.log('PostgreSQL connected and schema is ready.');
-  } catch (error) {
-    console.error(`Database connection failed: ${databaseMessage(error)} Detail: ${error.message}`);
+  const attempts = Math.max(1, Number(process.env.DB_STARTUP_ATTEMPTS || 5));
+  const retryMs = Math.max(0, Number(process.env.DB_STARTUP_RETRY_MS || 2000));
+  console.log(`Database target: ${databaseTarget.host}/${databaseTarget.database} (SSL ${databaseTarget.ssl ? 'on' : 'off'}) from ${databaseUrlSource || 'DATABASE_URL'}`);
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      await pool.query('SELECT 1');
+      await runMigrations();
+      await anonymizeDueAccounts();
+      await ensureAdmin();
+      console.log(`PostgreSQL connected and schema is ready (${databaseTarget.host}).`);
+      break;
+    } catch (error) {
+      console.error(`Database startup attempt ${attempt}/${attempts} failed: ${databaseMessage(error)} Detail: ${error.message}`);
+      if (attempt === attempts) {
+        console.error('Starting the API without a working database. Requests that need data will fail until DATABASE_URL and the schema are fixed. Run "npm run db:check".');
+      } else {
+        await sleep(retryMs * attempt);
+      }
+    }
   }
   app.listen(port, () => console.log(`SkillConnect-LABS API running on port ${port}`));
 }

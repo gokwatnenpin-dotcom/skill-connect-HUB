@@ -1,4 +1,7 @@
 databases:
+  # Legacy Render database. Kept here so a Blueprint sync does not delete
+  # existing data. The app now uses Neon; remove this block after you have
+  # backed up or deleted the old database.
   - name: skillconnect-labs-db
     databaseName: skillconnect_labs
     user: skillconnect
@@ -11,18 +14,19 @@ services:
     buildCommand: npm install && npm install --prefix web && npm run build
     startCommand: npm start
     envVars:
+      # Set this in the Render dashboard to the Neon connection string.
+      # Do not link it to the Render database above, or Blueprint syncs will
+      # overwrite the Neon URL.
       - key: DATABASE_URL
-        fromDatabase:
-          name: skillconnect-labs-db
-          property: connectionString
+        sync: false
       - key: NODE_ENV
         value: production
       - key: PG_POOL_MAX
         value: "10"
       - key: PG_CONNECTION_TIMEOUT_MS
-        value: "5000"
+        value: "15000"
       - key: PG_QUERY_TIMEOUT_MS
-        value: "10000"
+        value: "15000"
       - key: CLIENT_URL
         sync: false
       - key: BREVO_API_KEY

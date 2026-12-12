@@ -25,6 +25,29 @@ Edit `server/.env` for backend secrets and database settings. Edit `web/.env` on
 postgresql://postgres:postgres@localhost:5432/skillconnect_labs
 ```
 
+`server/.env` is read before the repository-root `.env`, so when both files exist, **`server/.env` wins**. If you change `DATABASE_URL` in the root `.env` and nothing happens, that is why. Keep only one of the two files.
+
+### Using Neon
+
+1. Create a Neon project and copy the **connection string** from the Neon dashboard. Use the pooled `-pooler` host for the running app; it contains the password and `?sslmode=require`.
+2. Put it in `server/.env`:
+
+```text
+DATABASE_URL=postgresql://USER:PASSWORD@ep-xxxx-pooler.region.aws.neon.tech/neondb?sslmode=require
+```
+
+3. Verify the connection and schema:
+
+```bash
+npm run db:check
+npm run db:setup
+```
+
+4. Restart the backend (`npm run dev`) and reload the site.
+
+Neon requires TLS even in local development. `src/db.js` enables SSL automatically for remote hosts, so `NODE_ENV=development` is fine. Neon free databases pause when idle, so the first connection can take a few seconds; the app retries startup and uses a longer connection timeout. `npm run db:check` prints which env file supplied `DATABASE_URL`, the host it is using, whether SSL is on, and whether the tables exist.
+
+
 Add Paystack test credentials to `server/.env` before testing payments:
 
 ```text
@@ -97,6 +120,9 @@ Photos are uploaded directly through the backend to Cloudinary. Public profile, 
 Push this repository to GitHub, create a Render Blueprint from `render.yaml`, or create the PostgreSQL database and web service manually. The service uses `npm install && npm install --prefix web && npm run build` and starts with `npm start`. The Render database created by the Blueprint is named `skillconnect_labs`; run `npm run db:setup` once against its `DATABASE_URL`.
 
 Set these values in the Render web service: `CLIENT_URL` (the exact Vercel URL), Paystack test keys (`PAYSTACK_SECRET_KEY`, `PAYSTACK_PUBLIC_KEY`, `PAYSTACK_WEBHOOK_SECRET`, `PAYSTACK_CALLBACK_URL`), `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and a long random `VERIFICATION_ENCRYPTION_KEY`. `NODE_ENV=production` is set by `render.yaml`; the backend uses Render's `PORT` and PostgreSQL SSL in production.
+
+If you use Neon on Render, set `DATABASE_URL` in the Render dashboard to the Neon connection string and redeploy. `render.yaml` marks it as `sync: false`, so a Blueprint sync will not replace it with the old Render database. The legacy Render database entry is kept only so a sync does not delete existing data; remove it once you have backed up or deleted that database.
+
 
 ### Vercel
 
