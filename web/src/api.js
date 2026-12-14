@@ -1,9 +1,49 @@
 const API = import.meta.env.VITE_API_URL || (window.location.hostname.endsWith('vercel.app') ? 'https://skill-connect-labs.onrender.com/api' : 'http://localhost:5000/api');
 
+function junkToken(token) {
+  return !token || token === 'undefined' || token === 'null';
+}
+
+export function sessionToken() {
+  let token = '';
+  try {
+    token = localStorage.getItem('token') || '';
+  } catch {
+    return '';
+  }
+  if (!token) return '';
+  if (junkToken(token)) {
+    clearSession();
+    return '';
+  }
+  return token;
+}
+
+export function storeSession(token, user) {
+  if (junkToken(token) || typeof token !== 'string' || token.length < 20 || !user?.id || !user?.role) {
+    throw new Error('Sign-in did not return a session. Try again.');
+  }
+  localStorage.setItem('token', token);
+  localStorage.setItem('user', JSON.stringify({
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+  }));
+}
+
+export function clearSession() {
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  localStorage.removeItem('googleRole');
+  localStorage.removeItem('googleAcceptedTerms');
+}
+
 export function authHeaders() {
+  const token = sessionToken();
   return {
     'Content-Type': 'application/json',
-    ...(localStorage.token ? { Authorization: `Bearer ${localStorage.token}` } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
   };
 }
 
@@ -22,6 +62,7 @@ export async function request(path, options = {}) {
     if (!response.ok) {
       const error = new Error(data.message || 'Something went wrong.');
       error.code = data.code;
+      error.status = response.status;
       error.suspensionReason = data.suspensionReason;
       throw error;
     }
@@ -42,7 +83,8 @@ export async function uploadFile(file, kind) {
   form.append('kind', kind);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 30000);
-  const response = await fetch(`${API}/uploads`, { method: 'POST', signal: controller.signal, headers: localStorage.token ? { Authorization: `Bearer ${localStorage.token}` } : {}, body: form });
+  const token = sessionToken();
+  const response = await fetch(`${API}/uploads`, { method: 'POST', signal: controller.signal, headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
   clearTimeout(timeout);
   const text = await response.text();
   let data = {};

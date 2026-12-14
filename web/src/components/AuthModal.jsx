@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { request } from '../api.js';
+import { request, storeSession } from '../api.js';
 import { supabase } from '../supabase.js';
 
 const RESEND_COOLDOWN_SEC = 45;
@@ -9,8 +9,21 @@ export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
   const firstFieldRef = useRef(null);
   const [signup, setSignup] = useState(false);
   const [error, setError] = useState(oauthError);
+
+  // Keep the error state in sync when the parent updates oauthError after mount
+  // (e.g. Google redirect returns an error while the modal is already open).
+  const prevOauthError = useRef(oauthError);
+  useEffect(() => {
+    if (oauthError && oauthError !== prevOauthError.current) {
+      setError(oauthError);
+    }
+    prevOauthError.current = oauthError;
+  }, [oauthError]);
   const [info, setInfo] = useState('');
   const [accountNotFound, setAccountNotFound] = useState(false);
+  const [useGoogle, setUseGoogle] = useState(false);
+  const [alreadyRegistered, setAlreadyRegistered] = useState(false);
+  const onCloseRef = useRef(onClose);
   const [verificationEmail, setVerificationEmail] = useState('');
   const [otpStep, setOtpStep] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
@@ -22,10 +35,14 @@ export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
   const [resendIn, setResendIn] = useState(0);
 
   useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (event) => {
-      if (event.key === 'Escape' && !busy) onClose();
+      if (event.key === 'Escape' && !busy) onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     queueMicrotask(() => firstFieldRef.current?.focus());
@@ -33,7 +50,7 @@ export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
       document.body.style.overflow = previous;
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [busy, onClose, otpStep, signup]);
+  }, [busy, otpStep, signup]);
 
   useEffect(() => {
     if (resendIn <= 0) return undefined;
@@ -45,15 +62,18 @@ export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
     setError('');
     setInfo('');
     setAccountNotFound(false);
+    setUseGoogle(false);
+    setAlreadyRegistered(false);
     setSuspended(false);
   }
 
-  function startOtpStep(email, message = '') {
+  function startOtpStep(email, message = '', { cooldown = true } = {}) {
     setVerificationEmail(email);
     setOtpStep(true);
     setOtp('');
+    setError('');
     setInfo(message);
-    setResendIn(RESEND_COOLDOWN_SEC);
+    setResendIn(cooldown ? RESEND_COOLDOWN_SEC : 0);
   }
 
   async function submit(event) {
@@ -79,18 +99,24 @@ export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
         return;
       }
 
-      localStorage.token = data.token;
+      storeSession(data.token, data.user);
       onLogin(data.user);
     } catch (requestError) {
+      if (requestError.code === 'EMAIL_NOT_VERIFIED') {
+        startOtpStep(String(form.get('email') || '').trim(), 'Verify your email with the OTP to continue. Resend the code if it expired.', { cooldown: false });
+        return;
+      }
       if (requestError.code === 'ACCOUNT_NOT_FOUND') {
         setAccountNotFound(true);
+      } else if (requestError.status === 409) {
+        setAlreadyRegistered(true);
+        setError(requestError.message || 'That email is already registered.');
+      } else       if (requestError.code === 'USE_GOOGLE') {
+        setUseGoogle(true);
       } else {
         setError(requestError.message || 'Something went wrong. Please try again.');
       }
-      setSuspended(requestError.code === 'ACCOUNT_SUSPENDED');
-      if (requestError.code === 'EMAIL_NOT_VERIFIED') {
-        startOtpStep(String(form.get('email') || '').trim(), 'Verify your email with the OTP to continue.');
-      }
+      setSuspended(requestError.code === 'ACCOUNT_SUSPENDED' || requestError.code === 'ACCOUNT_PENDING_DELETION');
     } finally {
       setBusy(false);
     }
@@ -135,16 +161,32 @@ export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
     }
 
     setBusy(true);
-    const { error: oauthError } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo: window.location.origin,
-        queryParams: { prompt: 'select_account' },
-      },
-    });
-    if (oauthError) {
+    try {
+      await Promise.race([
+        supabase.auth.signOut({ scope: 'local' }).catch(() => {}),
+        new Promise((resolve) => { setTimeout(resolve, 2000); }),
+      ]);
+      const { error: signInError } = await Promise.race([
+        supabase.auth.signInWithOAuth({
+          provider: 'google',
+          options: {
+            redirectTo: window.location.origin,
+            queryParams: { prompt: 'select_account' },
+          },
+        }),
+        new Promise((_, reject) => {
+          setTimeout(() => reject(new Error('Google sign-in is taking too long. Refresh the page and try again.')), 12000);
+        }),
+      ]);
+      if (signInError) throw signInError;
+      // signInWithOAuth triggers a redirect; if the page is still alive after a
+      // short wait it means the redirect did not fire (e.g. popup blocked).
+      await new Promise((resolve) => { setTimeout(resolve, 3000); });
       setBusy(false);
-      setError(oauthError.message);
+      setError('Google sign-in did not redirect. Check that pop-ups are not blocked and try again.');
+    } catch (signInError) {
+      setBusy(false);
+      setError(signInError.message || 'Google sign-in could not start. Please try again.');
     }
   }
 
@@ -164,8 +206,7 @@ export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
         timeout: 12000,
       });
       if (data.emailVerified && data.token && data.user) {
-        localStorage.token = data.token;
-        localStorage.user = JSON.stringify(data.user);
+        storeSession(data.token, data.user);
         onLogin(data.user);
         return;
       }
@@ -315,7 +356,7 @@ export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
                 <label className="terms-accept">
                   <input name="acceptedTerms" type="checkbox" checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} required />
                   <span>
-                    I have read and agree to the <a href="#terms" rel="noreferrer">Terms and Conditions</a>.
+                    I have read and agree to the <a href="#terms" target="_blank" rel="noreferrer">Terms and Conditions</a>.
                   </span>
                 </label>
               )}
@@ -324,6 +365,11 @@ export default function AuthModal({ onClose, onLogin, oauthError = '' }) {
                 <div className="auth-notice" role="status">
                   <p><strong>Account not found.</strong> That email is not registered yet.</p>
                   <button type="button" className="secondary small" onClick={() => switchMode(true)}>Sign up instead</button>
+                </div>
+              )}
+              {useGoogle && (
+                <div className="auth-notice" role="status">
+                  <p><strong>This account uses Google.</strong> Continue with Google below. This email does not have a password.</p>
                 </div>
               )}
               {suspended && <p className="error" role="alert"><strong>Account suspended</strong><br />{error}</p>}

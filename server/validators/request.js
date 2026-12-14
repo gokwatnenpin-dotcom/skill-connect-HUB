@@ -24,7 +24,7 @@ export function validateRequest(req, res, next) {
   if (req.method === 'POST' && path === '/auth/signup') error = validateSignup(body) || (body.acceptedTerms === true ? null : 'You must accept the Terms and Conditions to register.');
   else if (req.method === 'POST' && path === '/auth/login') error = validateEmail(body.email) || (stringValue(body.password) ? null : 'Password is required.');
   else if (req.method === 'POST' && path === '/auth/resend-verification') error = validateEmail(body.email);
-  else if (req.method === 'POST' && path === '/auth/verify-otp') error = !/^\d{6}$/.test(String(body.otp || body.token || '')) ? 'Enter the 6-digit OTP from your email.' : null;
+  else if (req.method === 'POST' && path === '/auth/verify-otp') error = !/^\d{6}$/.test(String(body.otp || body.token || '')) ? 'Enter the 6-digit OTP from your email.' : validateEmail(body.email);
   else if (req.method === 'POST' && path === '/auth/supabase') error = !stringValue(body.accessToken) ? 'Supabase sign-in could not be verified.' : (body.role !== undefined && !['customer', 'artisan'].includes(body.role) ? 'Choose a valid account type.' : (body.role !== undefined && body.acceptedTerms !== true ? 'You must accept the Terms and Conditions to register.' : null));
   else if (req.method === 'POST' && path === '/auth/complaints') error = parsePositiveId(body.orderId) ? (!['customer', 'artisan'].includes(body.type) ? 'Choose a valid complaint type.' : validateText(body.description, 'Description', { required: true, min: 10, max: 4000 })) : 'Order ID is invalid.';
   else if (req.method === 'POST' && path === '/artisan/profile') error = validateProfile(body);

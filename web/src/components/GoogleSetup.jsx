@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { request } from '../api.js';
+import { request, storeSession } from '../api.js';
 
 export default function GoogleSetup({ identity, accessToken, initialRole = 'customer', onComplete }) {
   const firstRef = useRef(null);
@@ -25,8 +25,12 @@ export default function GoogleSetup({ identity, accessToken, initialRole = 'cust
         body: JSON.stringify({ accessToken, role, acceptedTerms }),
         timeout: 12000,
       });
-      localStorage.token = result.token;
-      localStorage.user = JSON.stringify(result.user);
+      if (!result.token || !result.user) {
+        setError(result.message || 'Google sign-in did not return a session. Try again.');
+        setBusy(false);
+        return;
+      }
+      storeSession(result.token, result.user);
       localStorage.removeItem('googleRole');
       localStorage.removeItem('googleAcceptedTerms');
       onComplete(result.user);

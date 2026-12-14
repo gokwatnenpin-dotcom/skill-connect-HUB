@@ -127,8 +127,8 @@ async function auth(req, res, next) {
        LIMIT 1`,
       [value.slice(7)],
     );
-    if (!result.rows[0]) return res.status(401).json({ message: 'Your session has expired.' });
-    if (result.rows[0].deletion_requested_at) return res.status(403).json({ message: 'This account is scheduled for deletion.' });
+    if (!result.rows[0]) return res.status(401).json({ code: 'SESSION_EXPIRED', message: 'Your session has expired. Please log in again.' });
+    if (result.rows[0].deletion_requested_at) return res.status(403).json({ code: 'ACCOUNT_PENDING_DELETION', message: 'This account is scheduled for deletion and can no longer be used.' });
     if (result.rows[0].suspended) {
       const reason = result.rows[0].suspension_reason ? ` Reason: ${result.rows[0].suspension_reason}` : '';
       return res.status(403).json({ code: 'ACCOUNT_SUSPENDED', message: `This account is suspended.${reason} Contact support if you believe this is a mistake.`, suspensionReason: result.rows[0].suspension_reason || null });

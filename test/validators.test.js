@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseMoneyNaira, validateMessage, validateReview, validateText } from '../server/validators/input.js';
+import { isGoogleOnlyAccount, OAUTH_PASSWORD } from '../server/validators/auth.js';
 
 test('money parsing keeps whole-naira input precise to kobo', () => {
   assert.deepEqual(parseMoneyNaira('1250.50'), { naira: 1250.5, kobo: 125050 });

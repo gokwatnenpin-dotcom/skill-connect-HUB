@@ -1,21 +1,34 @@
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import crypto from 'node:crypto';
-import { normalizeEmail, validateEmail, validateSignup } from '../validators/auth.js';
+import { googleDisplayName, googleSignInError, isGoogleOnlyAccount, normalizeEmail, OAUTH_PASSWORD, validateEmail, validateSignup } from '../validators/auth.js';
 import { getSupabaseUser } from '../services/supabase.js';
 import { sendOtpEmail } from '../services/email.js';
 
 const router = express.Router();
 const authLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  limit: 30,
+  limit: 20,
   standardHeaders: true,
   legacyHeaders: false,
   message: { message: 'Too many login or signup attempts. Try again later.' },
 });
+const otpLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many verification attempts. Try again later.' },
+});
+const complaintLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many complaints submitted. Try again later.' },
+});
 
-const AUTH_USER_COLUMNS = 'id, name, email, role, password_hash, password_salt, email_verified, suspended, suspension_reason, google_sub, otp_code, otp_expires_at';
-const OAUTH_PASSWORD = { salt: 'oauth-disabled', hash: '00'.repeat(64) };
+const AUTH_USER_COLUMNS = 'id, name, email, role, password_hash, password_salt, email_verified, suspended, suspension_reason, google_sub, otp_code, otp_expires_at, deletion_requested_at';
 
 function createOtp() {
   return String(crypto.randomInt(100000, 1000000));
@@ -90,7 +103,7 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
     }
   });
 
-  router.post('/verify-otp', authLimiter, async (req, res) => {
+  router.post('/verify-otp', otpLimiter, async (req, res) => {
     const otp = String(req.body.otp || req.body.token || '').trim();
     const email = normalizeEmail(req.body.email || '');
     if (!/^\d{6}$/.test(otp) || !email) {
@@ -98,12 +111,25 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
     }
 
     try {
+      const existing = (await pool.query(
+        `SELECT id, otp_code, otp_expires_at, suspended, suspension_reason, deletion_requested_at
+         FROM users WHERE email = $1 LIMIT 1`,
+        [email],
+      )).rows[0];
+      const expired = !existing?.otp_expires_at || new Date(existing.otp_expires_at).getTime() <= Date.now();
+      if (!existing || expired || !otpMatches(existing.otp_code, otp)) {
+        return res.status(400).json({ message: 'Invalid or expired OTP. Request a new code if needed.' });
+      }
+      const gate = accountGate(existing);
+      if (gate) return sendAccountGate(res, gate);
+
       const session = newToken();
       const result = await pool.query(
         `WITH verified AS (
            UPDATE users
            SET email_verified = TRUE, otp_code = NULL, otp_expires_at = NULL
-           WHERE email = $1 AND otp_code = $2 AND otp_expires_at > NOW()
+           WHERE id = $1 AND otp_code = $2 AND otp_expires_at > NOW()
+             AND suspended = FALSE AND deletion_requested_at IS NULL
            RETURNING id, name, email, role
          ), created_session AS (
            INSERT INTO sessions (user_id, token, expires_at)
@@ -112,18 +138,16 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
          )
          SELECT verified.id, verified.name, verified.email, verified.role
          FROM verified JOIN created_session ON created_session.user_id = verified.id`,
-        [email, otp, session],
+        [existing.id, existing.otp_code, session],
       );
       if (!result.rowCount) return res.status(400).json({ message: 'Invalid or expired OTP. Request a new code if needed.' });
-      const user = result.rows[0];
-
-      res.json({ token: session, user: publicUser(user), emailVerified: true });
+      res.json({ token: session, user: publicUser(result.rows[0]), emailVerified: true });
     } catch (error) {
       res.status(500).json({ message: databaseMessage(error) });
     }
   });
 
-  router.post('/resend-verification', authLimiter, async (req, res) => {
+  router.post('/resend-verification', otpLimiter, async (req, res) => {
     const email = normalizeEmail(req.body.email || '');
     const validationError = validateEmail(email);
     if (validationError) return res.status(400).json({ code: 'VALIDATION_ERROR', message: validationError });
@@ -181,19 +205,33 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
       )).rows[0];
 
       if (!user) {
+        await validPassword(req.body.password || '', OAUTH_PASSWORD.salt, OAUTH_PASSWORD.hash);
         return res.status(401).json({ code: 'ACCOUNT_NOT_FOUND', message: 'Account not found. Please sign up instead.' });
+      }
+      if (isGoogleOnlyAccount(user)) {
+        const gate = accountGate(user);
+        if (gate) return sendAccountGate(res, gate);
+        return res.status(401).json({
+          code: 'USE_GOOGLE',
+          message: 'This account uses Google sign-in. Continue with Google instead of a password.',
+        });
       }
       const passwordOk = await validPassword(req.body.password || '', user.password_salt, user.password_hash);
       if (!passwordOk) {
-        return res.status(401).json({ message: 'Password is incorrect.' });
+        return res.status(401).json({
+          message: user.google_sub
+            ? 'Password is incorrect. This email is also linked to Google, so you can continue with Google.'
+            : 'Password is incorrect.',
+        });
       }
+      const gate = accountGate(user);
+      if (gate) return sendAccountGate(res, gate);
       if (!user.email_verified) {
         return res.status(403).json({
           message: 'Verify your email with the OTP we sent before logging in, or request a new code.',
           code: 'EMAIL_NOT_VERIFIED',
         });
       }
-      if (user.suspended) return suspendedResponse(res, user);
 
       const token = await createSession(user.id);
       res.json({ token, user: publicUser(user) });
@@ -224,54 +262,59 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
       if (!identity) {
         return res.status(503).json({ message: 'Google sign-in is not configured on this server. Contact support.' });
       }
-      if (!identity.id || !identity.email) {
-        return res.status(401).json({ message: 'Google did not return account details. Please try again.' });
-      }
+      const identityError = googleSignInError(identity);
+      if (identityError) return res.status(401).json({ message: identityError });
 
-      const email = String(identity.email).toLowerCase();
-      let user = (await pool.query(
-        `SELECT ${AUTH_USER_COLUMNS} FROM users WHERE google_sub = $1 LIMIT 1`,
-        [identity.id],
-      )).rows[0];
-
-      if (!user) {
-        user = (await pool.query(
-          `SELECT ${AUTH_USER_COLUMNS} FROM users WHERE email = $1 LIMIT 1`,
-          [email],
-        )).rows[0];
-      }
+      const email = normalizeEmail(identity.email);
+      const name = googleDisplayName(identity, email);
+      let user = await findGoogleUser(pool, identity.id, email);
 
       if (!user && !role) {
-        return res.json({
-          setupRequired: true,
-          identity: {
-            email: identity.email,
-            name: identity.user_metadata?.full_name || identity.email.split('@')[0],
-          },
-        });
+        return res.json({ setupRequired: true, identity: { email, name } });
       }
 
       if (!user) {
-        const name = identity.user_metadata?.full_name || identity.email.split('@')[0];
-        user = (await pool.query(
-          `INSERT INTO users (
-            name, email, password_hash, password_salt, role, google_sub,
-            email_verified, phone_verified, accepted_terms, accepted_terms_at, accepted_terms_version
-          ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, TRUE, TRUE, NOW(), $7)
-          RETURNING ${AUTH_USER_COLUMNS}`,
-          [name, email, OAUTH_PASSWORD.hash, OAUTH_PASSWORD.salt, role, identity.id, '2026-11-24'],
-        )).rows[0];
-      } else if (!user.google_sub) {
-        user = (await pool.query(
-          `UPDATE users
-           SET google_sub = $1, email_verified = TRUE
-           WHERE id = $2
-           RETURNING ${AUTH_USER_COLUMNS}`,
-          [identity.id, user.id],
-        )).rows[0];
+        try {
+          user = (await pool.query(
+            `INSERT INTO users (
+              name, email, password_hash, password_salt, role, google_sub,
+              email_verified, phone_verified, accepted_terms, accepted_terms_at, accepted_terms_version
+            ) VALUES ($1, $2, $3, $4, $5, $6, TRUE, TRUE, TRUE, NOW(), $7)
+            RETURNING ${AUTH_USER_COLUMNS}`,
+            [name, email, OAUTH_PASSWORD.hash, OAUTH_PASSWORD.salt, role, identity.id, '2026-11-24'],
+          )).rows[0];
+        } catch (error) {
+          if (error.code !== '23505') throw error;
+          user = await findGoogleUser(pool, identity.id, email);
+          if (!user) throw error;
+        }
       }
 
-      if (user.suspended) return suspendedResponse(res, user);
+      if (user.google_sub && user.google_sub !== identity.id) {
+        return res.status(409).json({ message: 'This email is already linked to a different Google account. Sign in with that Google account, or use your password.' });
+      }
+
+      if (user.google_sub !== identity.id || !user.email_verified) {
+        try {
+          const linked = (await pool.query(
+            `UPDATE users
+             SET google_sub = $1, email_verified = TRUE
+             WHERE id = $2 AND (google_sub IS NULL OR google_sub = $1)
+             RETURNING ${AUTH_USER_COLUMNS}`,
+            [identity.id, user.id],
+          )).rows[0];
+          if (!linked) {
+            return res.status(409).json({ message: 'This Google account is already linked to another profile.' });
+          }
+          user = linked;
+        } catch (error) {
+          if (error.code !== '23505') throw error;
+          return res.status(409).json({ message: 'This Google account is already linked to another profile.' });
+        }
+      }
+
+      const gate = accountGate(user);
+      if (gate) return sendAccountGate(res, gate);
 
       const token = await createSession(user.id);
       res.json({ token, user: publicUser(user) });
@@ -281,7 +324,19 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
     }
   });
 
-  router.post('/complaints', authLimiter, async (req, res) => {
+  router.post('/logout', async (req, res) => {
+    const header = req.headers.authorization || '';
+    if (header.startsWith('Bearer ')) {
+      try {
+        await pool.query('DELETE FROM sessions WHERE token = $1', [header.slice(7)]);
+      } catch (error) {
+        console.error(`Logout failed: ${error.message}`);
+      }
+    }
+    res.json({ ok: true });
+  });
+
+  router.post('/complaints', complaintLimiter, async (req, res) => {
     try {
       const { orderId, type, description } = req.body;
       const descriptionText = typeof description === 'string' ? description.trim() : '';
@@ -333,13 +388,45 @@ export default function authRoutes({ pool, hashPassword, validPassword, newToken
   return router;
 }
 
-function suspendedResponse(res, user) {
-  const reason = user.suspension_reason ? ` Reason: ${user.suspension_reason}` : '';
-  return res.status(403).json({
-    code: 'ACCOUNT_SUSPENDED',
-    message: `This account is suspended.${reason} Contact support if you believe this is a mistake.`,
-    suspensionReason: user.suspension_reason || null,
+function accountGate(user) {
+  if (user.deletion_requested_at) {
+    return {
+      status: 403,
+      code: 'ACCOUNT_PENDING_DELETION',
+      message: 'This account is scheduled for deletion and can no longer be used.',
+    };
+  }
+  if (user.suspended) {
+    const reason = user.suspension_reason ? ` Reason: ${user.suspension_reason}` : '';
+    return {
+      status: 403,
+      code: 'ACCOUNT_SUSPENDED',
+      message: `This account is suspended.${reason} Contact support if you believe this is a mistake.`,
+      suspensionReason: user.suspension_reason || null,
+    };
+  }
+  return null;
+}
+
+function sendAccountGate(res, gate) {
+  return res.status(gate.status).json({
+    code: gate.code,
+    message: gate.message,
+    suspensionReason: gate.suspensionReason || null,
   });
+}
+
+function otpMatches(stored, provided) {
+  const left = Buffer.from(String(stored || ''));
+  const right = Buffer.from(String(provided || ''));
+  return left.length === right.length && left.length === 6 && crypto.timingSafeEqual(left, right);
+}
+
+async function findGoogleUser(pool, googleSub, email) {
+  return (await pool.query(
+    `SELECT ${AUTH_USER_COLUMNS} FROM users WHERE google_sub = $1 OR email = $2 ORDER BY (google_sub = $1) DESC LIMIT 1`,
+    [googleSub, email],
+  )).rows[0];
 }
 
 function verificationResultPage(success) {
