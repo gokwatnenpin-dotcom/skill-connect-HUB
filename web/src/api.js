@@ -1,4 +1,9 @@
-const API = import.meta.env.VITE_API_URL || (window.location.hostname.endsWith('vercel.app') ? 'https://skill-connect-labs.onrender.com/api' : 'http://localhost:5000/api');
+const configuredApiUrl = import.meta.env.VITE_API_URL?.trim();
+const defaultApiUrl = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+  ? 'http://localhost:5000/api'
+  : 'https://skill-connect-labs.onrender.com/api';
+const apiUrl = configuredApiUrl || defaultApiUrl;
+const API = `${/^[a-z][a-z\d+.-]*:\/\//i.test(apiUrl) ? apiUrl : `https://${apiUrl}`}`.replace(/\/$/, '');
 
 function junkToken(token) {
   return !token || token === 'undefined' || token === 'null';
